@@ -23,3 +23,10 @@ verify_jwt = true
 # Teacher-only hard deletion for unpaid orders. The function validates the caller's JWT.
 [functions.delete-order]
 verify_jwt = true
+
+# V14 QR receipt endpoint; both require an authenticated user JWT.
+[functions.submit-qr-class-payment]
+verify_jwt = true
+
+[functions.review-qr-class-payment]
+verify_jwt = true

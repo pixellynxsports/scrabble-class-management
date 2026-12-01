@@ -1,0 +1,141 @@
+/* Real Parent/Teacher Portal V14. Scoped to new controls only. */
+/* V14.1: password eye has a fixed, left-inset position inside the input.
+   Earlier .login-card button {width:100%} and global button:active translateY
+   caused the eye to span the entire field and visibly jump on click. */
+#loginScreen .sc-password-wrap{position:relative;display:block;width:100%;min-width:0;isolation:isolate}
+#loginScreen .sc-password-wrap>input{display:block;width:100%;box-sizing:border-box;padding-left:56px!important;padding-right:13px!important}
+#loginScreen .login-card .sc-password-wrap>button.sc-password-eye{
+  position:absolute!important;left:7px!important;right:auto!important;top:50%!important;bottom:auto!important;
+  width:40px!important;min-width:40px!important;max-width:40px!important;
+  height:38px!important;min-height:38px!important;max-height:38px!important;
+  margin:0!important;padding:0!important;box-sizing:border-box;
+  display:grid!important;place-items:center;flex:none;
+  border:0!important;border-radius:10px!important;
+  background:transparent!important;color:#587089!important;
+  box-shadow:none!important;line-height:1!important;cursor:pointer;z-index:2;
+  transform:translateY(-50%)!important;transition:background-color .16s ease,color .16s ease!important;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+}
+#loginScreen .login-card .sc-password-wrap>button.sc-password-eye:hover{background:rgba(77,127,181,.12)!important;color:#2467b6!important}
+#loginScreen .login-card .sc-password-wrap>button.sc-password-eye:active{transform:translateY(-50%)!important}
+#loginScreen .login-card .sc-password-wrap>button.sc-password-eye:focus-visible{outline:2px solid #367feb!important;outline-offset:-2px!important}
+#loginScreen .sc-password-eye svg{width:21px;height:21px;display:block;transform:scale(1);transform-origin:center;will-change:transform}
+#loginScreen .sc-password-eye.sc-eye-tap svg{animation:sc-eye-tap .24s cubic-bezier(.22,.7,.28,1) both}
+@keyframes sc-eye-tap{0%,100%{transform:scale(1)}44%{transform:scale(.88)}}
+html[data-theme="dark"] #loginScreen .login-card .sc-password-wrap>button.sc-password-eye{color:#b2c9e3!important}
+html[data-theme="dark"] #loginScreen .login-card .sc-password-wrap>button.sc-password-eye:hover{background:rgba(148,187,225,.13)!important;color:#e4f0ff!important}
+@media(prefers-reduced-motion:reduce){
+  #loginScreen .sc-password-eye.sc-eye-tap svg{animation:none!important}
+  #loginScreen .login-card .sc-password-wrap>button.sc-password-eye{transition:none!important}
+}
+#parentPortal .sc-gateway,#parentPortal .sc-qr-entry{color:var(--ph-ink,#18324d)}
+#parentPortal .sc-gateway{padding:19px}
+#parentPortal .sc-gateway p{line-height:1.6}
+#parentPortal .sc-method-title,.sc-teacher-entry .sc-method-title,.sc-qr-dialog .sc-method-title{color:#5980b4;font-weight:800;font-size:11px;letter-spacing:.09em;text-transform:uppercase}
+#parentPortal .sc-method-title{margin:20px 0 10px}
+#parentPortal .sc-method-list{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px}
+#parentPortal .sc-method{position:relative;display:flex;align-items:center;gap:8px;max-width:calc(50% - 5px);width:208px;height:62px;border:1.5px solid var(--ph-line,#cad8ec);border-radius:12px;padding:9px 11px;cursor:pointer;text-align:left;transition:.18s ease;box-shadow:none;background:var(--ph-card,#fff);color:var(--ph-heading,#142c4d);min-width:0}
+#parentPortal .sc-method:hover{border-color:#4387d9;transform:translateY(-1px)}
+#parentPortal .sc-method.is-active{border-color:#397ee0;background:var(--ph-blue-soft,#eaf2ff);box-shadow:inset 0 0 0 1px #397ee0}
+#parentPortal .sc-method:focus-visible{outline:2px solid #397ee0;outline-offset:2px}
+#parentPortal .sc-method-logo{width:65px;flex:0 0 65px;height:38px;background:#fff;border-radius:8px;display:grid;place-items:center;padding:5px}
+#parentPortal .sc-method-logo img{width:100%;height:100%;object-fit:contain}
+#parentPortal .sc-method-text{display:flex;flex-direction:column;min-width:0;gap:2px}
+#parentPortal .sc-method-text strong{font-size:14px;line-height:1.25;color:var(--ph-heading,#142c4d);white-space:nowrap}
+#parentPortal .sc-method-text small{font-size:10px;font-weight:600;line-height:1.25;color:var(--ph-muted,#6780a0)}
+#parentPortal .sc-method-dot{width:12px;height:12px;border-radius:50%;border:1px solid #adc0dc;position:absolute;top:7px;right:7px}
+#parentPortal .sc-method.is-active .sc-method-dot{border:3px solid #367fe3;background:#fff}
+#parentPortal .sc-method-note{margin:14px 0 0;padding:12px 14px;background:var(--ph-soft,#f4f8ff);border:1px solid var(--ph-line,#d8e3ef);border-radius:12px;font-size:12px;color:var(--ph-muted,#526885)}
+#parentPortal .sc-pay-continue{width:auto;min-width:200px;margin-top:17px;min-height:45px;padding-inline:21px}
+#parentPortal .sc-qr-entry{display:flex;flex-direction:column;gap:12px}
+#parentPortal .sc-qr-top{display:flex;gap:14px;align-items:center;justify-content:space-between}
+#parentPortal .sc-qr-top h3{margin:0;font-size:17px;color:var(--ph-heading,#1a3252)}
+#parentPortal .sc-qr-top p{margin:5px 0 0;font-size:12px;color:var(--ph-muted,#617b98)}
+#parentPortal .sc-qr-top>strong{font-size:20px;color:var(--ph-heading,#1a3252);white-space:nowrap}
+#parentPortal .sc-qr-img-wrap{align-self:center;background:#fff;border:1px solid #e9edf4;border-radius:16px;padding:13px;width:min(284px,100%);box-shadow:0 8px 28px rgba(8,34,76,.08)}
+#parentPortal .sc-qr-img-wrap img{width:100%;height:auto;display:block;object-fit:contain}
+#parentPortal .sc-save-qr{align-self:center;font-size:12px;color:#2f7acc;text-decoration:underline;text-underline-offset:3px}
+#parentPortal .sc-qr-help,.sc-qr-dialog .sc-qr-help{margin:0;color:var(--ph-muted,#62809b);font-size:12px;line-height:1.55}
+#parentPortal .sc-qr-upload{padding:15px;border:1px solid var(--ph-line,#d7e3f2);background:var(--ph-soft,#f5f9ff);border-radius:13px;display:flex;flex-direction:column;gap:8px}
+#parentPortal .sc-qr-upload label{font-size:13px;font-weight:800;color:var(--ph-heading,#173a56)}
+#parentPortal .sc-qr-upload input{width:100%;max-width:100%;min-width:0;background:var(--ph-card,#fff);color:var(--ph-ink,#163452);border:1px solid var(--ph-line,#bed0e6);border-radius:9px;padding:10px}
+#parentPortal .sc-qr-upload small,#parentPortal .sc-optional{font-weight:400;color:var(--ph-muted,#617b98);font-size:11px}
+#parentPortal .sc-qr-file-status{font-size:12px;color:var(--ph-ink,#234667);overflow-wrap:anywhere}
+#parentPortal .sc-qr-info,.sc-qr-dialog .sc-qr-info{display:grid;grid-template-columns:minmax(100px,.35fr) minmax(0,1fr);gap:10px 12px;border-radius:13px;border:1px solid var(--ph-line,#d8e2f0);background:var(--ph-soft,#f5f9ff);padding:16px;font-size:12px}
+#parentPortal .sc-qr-info span,.sc-qr-dialog .sc-qr-info span{color:var(--ph-muted,#617f9a)}
+#parentPortal .sc-qr-info strong,.sc-qr-dialog .sc-qr-info strong{color:var(--ph-heading,#183554);text-align:right;overflow-wrap:anywhere}
+#parentPortal .sc-qr-back{align-self:flex-start}
+#parentPortal .sc-ref,.sc-qr-dialog .sc-ref{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px}
+#parentPortal .sc-error{padding:10px 12px;border:1px solid #e8b0af;background:#fff0f0;color:#ab2929;border-radius:10px;font-size:12px}
+#parentPortal .sc-qr-status-mark{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;color:#0d8d7d;background:#dcf8f1;font-size:23px}
+#parentPortal .sc-qr-pending{display:flex;flex-direction:column;gap:12px}
+#parentPortal .sc-qr-pending h3{margin:0}
+#payments .sc-teacher-entry{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:18px 20px;margin:15px 0}
+#payments .sc-teacher-entry h3{font-size:17px;margin:4px 0 3px}
+#payments .sc-teacher-entry p{color:var(--sc-muted,#64748b);font-size:12px;margin:0}
+#payments .sc-teacher-entry button{white-space:nowrap}
+#payments .sc-teacher-count{margin-left:7px;border-radius:15px;padding:3px 8px;font-size:11px;background:rgba(255,255,255,.15)}
+.sc-qr-overlay.hidden{display:none!important}
+.sc-qr-overlay{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px}
+.sc-qr-scrim{position:absolute;inset:0;background:rgba(5,17,36,.68);backdrop-filter:blur(4px)}
+.sc-qr-dialog{position:relative;background:var(--sc-surface,#fff);border:1px solid var(--sc-line,#dce5f1);color:var(--sc-text,#1c344f);width:min(695px,100%);max-height:min(82vh,760px);border-radius:19px;box-shadow:0 26px 70px rgba(0,0,0,.23);display:flex;flex-direction:column;overflow:hidden}
+.sc-qr-dialog-header{padding:18px 22px;border-bottom:1px solid var(--sc-line,#dce5f1);display:flex;justify-content:space-between;align-items:center;gap:18px}
+.sc-qr-dialog-header h2{font-size:21px;margin:4px 0 0;color:var(--sc-text,#1c344f)}
+.sc-qr-dialog-body{overflow-y:auto;overscroll-behavior:contain;padding:18px 22px 22px;scrollbar-width:thin}
+.sc-close{border:1px solid var(--sc-line,#d3e2f4)!important;background:var(--sc-surface,#fff)!important;color:var(--sc-text,#34516f);width:34px;height:34px;flex:0 0 34px;border-radius:10px;display:grid;place-items:center;font-size:22px;cursor:pointer}
+.sc-qr-filter-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.sc-qr-filter-row .sc-filter{font-size:12px;padding:8px 12px;border:1px solid var(--sc-line,#d0dff0);border-radius:10px;background:var(--sc-surface-alt,#f8fbff);color:var(--sc-text,#28435f);cursor:pointer}
+.sc-qr-filter-row .sc-filter.active{background:#e5f1ff;border-color:#367fe3;color:#1f5da1;font-weight:800}
+.sc-qr-filter-row input{height:36px;flex:1 1 190px;min-width:130px;max-width:100%;border:1px solid var(--sc-line,#cddcec);border-radius:10px;padding:8px 12px;color:var(--sc-text,#213a57);background:var(--sc-surface,#fff)}
+.sc-qr-notice{font-size:11px;color:var(--sc-muted,#71839a);line-height:1.5;margin-bottom:12px}
+.sc-qr-tile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sc-qr-tile{min-width:0;text-align:left;display:flex;flex-direction:column;gap:7px;border:1px solid var(--sc-line,#d6e1f2);border-radius:13px;padding:12px 14px;background:var(--sc-surface,#fff);color:var(--sc-text,#203b5b);cursor:pointer;transition:border-color .15s,background .15s}
+.sc-qr-tile:hover{border-color:#3e88e0}
+.sc-qr-tile.is-expanded{border-color:#3e88e0;box-shadow:inset 0 0 0 1px #3e88e0;background:rgba(59,130,246,.065)}
+.sc-tile-head,.sc-tile-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sc-tile-icon{color:#4386cd;font-size:15px}.sc-tile-amount{font-size:13px;font-weight:800}.sc-qr-tile>strong{font-size:13px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-tile-sub{font-size:11px;color:var(--sc-muted,#64748b)}
+.sc-tile-status{font-size:10px;border-radius:20px;background:rgba(245,158,11,.12);color:#c47b1b;padding:4px 8px;font-weight:750}
+.sc-tile-status.approved{background:#d9f3ed;color:#0d876a}.sc-tile-status.rejected{background:#ffe9ed;color:#ad3c4b}.sc-tile-chevron{color:var(--sc-muted,#64748b)}
+.sc-qr-empty{grid-column:1/-1;text-align:center;padding:30px;font-size:13px;color:var(--sc-muted,#64748b)}
+.sc-qr-teacher-details{border-top:1px solid var(--sc-line,#d9e4f2);padding-top:16px;margin-top:16px}
+.sc-details-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.sc-details-heading h3{margin:3px 0 0;color:var(--sc-heading,#193551);font-size:17px}
+.sc-details-heading small{font-size:12px;font-weight:500;color:var(--sc-muted,#64748b)}
+.sc-decision-row{display:flex;justify-content:flex-end;gap:10px;margin-top:14px;flex-wrap:wrap}
+.sc-decision-row button{min-width:120px}
+.sc-btn-reject{color:#c33a51!important}
+.sc-qr-dialog textarea{width:100%;border-radius:9px;min-height:65px;padding:10px;border:1px solid var(--sc-line,#d7e1f0);background:var(--sc-surface,#fff);color:var(--sc-text,#234567)}
+.sc-qr-dialog label{display:block;font-size:12px;font-weight:700;margin:14px 0 7px}
+.sc-qr-reviewed-note{font-size:12px;padding:13px;border-radius:10px;background:var(--sc-surface-alt,#f4f8fd)}
+@media(max-width:650px){
+ #payments .sc-teacher-entry{align-items:flex-start;flex-direction:column}
+ #parentPortal .sc-method{flex:1 1 150px;width:unset}
+ .sc-qr-overlay{padding:8px}
+ .sc-qr-dialog{max-height:90dvh;border-radius:15px}
+ .sc-qr-dialog-header{padding:15px 16px}.sc-qr-dialog-body{padding:15px 16px}
+}
+@media(max-width:400px){
+ #parentPortal .sc-method-list{gap:7px;flex-wrap:nowrap}
+ #parentPortal .sc-method{width:calc(50% - 4px);height:60px;padding:7px;gap:6px}
+ #parentPortal .sc-method-logo{width:45px;flex-basis:45px;height:35px;padding:4px}
+ #parentPortal .sc-method-text strong{font-size:11px}
+ #parentPortal .sc-method-text small{font-size:9px}
+ #parentPortal .sc-pay-continue{width:100%;min-width:0}
+ .sc-qr-tile-grid{gap:7px}
+ .sc-qr-tile{padding:10px}
+ .sc-qr-tile>strong{font-size:12px}
+ .sc-qr-dialog-header h2{font-size:18px}
+ .sc-qr-filter-row .sc-filter{padding:7px 9px}
+}
+@media(prefers-reduced-motion:reduce){#parentPortal .sc-method,.sc-qr-tile{transition:none!important}}
+
+/* Night-mode contrast for V14-only teacher review controls. */
+html[data-theme="dark"] .sc-qr-dialog .sc-filter.active{color:#cde2ff;background:#203f65;border-color:#568ae0}
+html[data-theme="dark"] .sc-qr-dialog .sc-tile-status{color:#ffd18a;background:rgba(232,158,68,.14)}
+html[data-theme="dark"] .sc-qr-dialog .sc-tile-status.approved{color:#8fe4bf;background:rgba(50,175,132,.14)}
+html[data-theme="dark"] .sc-qr-dialog .sc-tile-status.rejected{color:#ffadb8;background:rgba(244,96,117,.14)}
+html[data-theme="dark"] .sc-qr-dialog .sc-qr-info{background:var(--sc-surface-alt);border-color:var(--sc-line)}
+html[data-theme="dark"] .sc-qr-dialog .sc-qr-info span{color:var(--sc-muted)}
+html[data-theme="dark"] .sc-qr-dialog .sc-qr-info strong{color:var(--sc-heading)}
+html[data-theme="dark"] #parentPortal .sc-save-qr{color:#a8c9ff}

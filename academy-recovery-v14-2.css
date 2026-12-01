@@ -1,0 +1,84 @@
+/* Banting Scrabble Academy V14.2 — Password recovery UI, isolated from portal styles. */
+#loginScreen .sc-forgot-link{align-self:flex-end;display:inline-flex;align-items:center;justify-content:flex-end;
+  width:auto!important;max-width:max-content;margin:0 0 5px auto!important;padding:3px 2px!important;min-height:30px;
+  border:0!important;border-radius:4px;background:none!important;color:#286bd0!important;font-size:12px;font-weight:750;
+  text-decoration:none;cursor:pointer;box-shadow:none!important;transform:none!important;transition:color .15s ease!important}
+#loginScreen .sc-forgot-link:hover{text-decoration:underline;color:#1555a2!important}
+#loginScreen .sc-forgot-link:focus-visible{outline:2px solid #357de8;outline-offset:3px}
+html[data-theme="dark"] #loginScreen .sc-forgot-link{color:#9ac6ff!important}
+html[data-theme="dark"] #loginScreen .sc-forgot-link:hover{color:#d4eaff!important}
+.sc-forgot-overlay[hidden]{display:none!important}
+.sc-forgot-overlay{position:fixed;inset:0;z-index:20000;display:flex;align-items:center;justify-content:center;padding:15px;
+  overflow-y:auto;overscroll-behavior:contain}
+.sc-forgot-shade{position:absolute;inset:0;background:rgba(10,24,48,.67);backdrop-filter:blur(6px)}
+.sc-forgot-dialog{position:relative;width:min(440px,100%);max-height:calc(100dvh - 32px);overflow-y:auto;flex:none;
+  padding:27px 28px 22px;border-radius:20px;border:1px solid #dce8f5;background:#fff;
+  color:#172b45;box-shadow:0 25px 80px rgba(7,21,46,.3)}
+.sc-forgot-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.sc-forgot-mark{display:grid;place-items:center;width:43px;height:43px;border-radius:12px;
+  background:linear-gradient(135deg,#367deb,#148c92);color:#fff;font-size:24px}
+.sc-forgot-close{width:36px!important;height:36px;min-height:0!important;background:#f2f7fd!important;border:1px solid #d9e5f4!important;
+  border-radius:10px;color:#365775!important;font-size:22px;cursor:pointer;line-height:1;transform:none!important;box-shadow:none!important}
+.sc-forgot-dialog .eyebrow{font-size:11px;letter-spacing:.1em;color:#2873d7;font-weight:850}
+.sc-forgot-dialog h2{font-size:26px;letter-spacing:-.028em;line-height:1.2;margin:7px 0 8px;color:inherit}
+.sc-forgot-dialog p{line-height:1.6;font-size:13px;color:#59708c;margin:0 0 18px}
+.sc-forgot-dialog form{display:flex;flex-direction:column;gap:8px}
+.sc-forgot-dialog label{font-size:12px;font-weight:750;color:inherit}
+.sc-forgot-dialog input{width:100%;min-height:48px;padding:11px 13px;border:1px solid #c8d7eb;border-radius:11px;
+  background:#f6f9fd;color:#172b45;outline:none;font-size:14px}
+.sc-forgot-dialog input:focus{border-color:#327eea;box-shadow:0 0 0 3px rgba(50,126,234,.16)}
+.sc-forgot-dialog .sc-forgot-message{font-size:12px;line-height:1.55;margin:0;min-height:0}
+.sc-forgot-message:empty{display:none}
+.sc-forgot-message[data-state="success"]{color:#0b7559!important}
+.sc-forgot-message[data-state="error"]{color:#bc3545!important}
+.sc-forgot-dialog .sc-forgot-submit{width:100%;min-height:46px;margin-top:6px;border-radius:11px;
+  background:linear-gradient(110deg,#367deb,#188c91);color:#fff;font-weight:800}
+.sc-forgot-dialog .sc-forgot-submit:disabled{opacity:.68;cursor:wait}
+.sc-forgot-dialog .sc-forgot-back{width:100%;margin-top:13px;padding:10px;border:0;background:transparent;
+  font-size:12px;font-weight:750;color:#4f6681;cursor:pointer;transform:none!important}
+.sc-forgot-dialog .sc-forgot-back:hover{color:#2364bd}
+html[data-theme="dark"] .sc-forgot-dialog{background:#1b2e47;border-color:#35516e;color:#e7f2ff}
+html[data-theme="dark"] .sc-forgot-dialog p{color:#abc2dd}
+html[data-theme="dark"] .sc-forgot-dialog input{background:#16283f;border-color:#466280;color:#e7f2ff}
+html[data-theme="dark"] .sc-forgot-close{background:#253c57!important;border-color:#48637f!important;color:#d6e8fa!important}
+html[data-theme="dark"] .sc-forgot-dialog .sc-forgot-back{color:#b1c9e3}
+html[data-theme="dark"] .sc-forgot-message[data-state="success"]{color:#72e9bc!important}
+html[data-theme="dark"] .sc-forgot-message[data-state="error"]{color:#ffc1c9!important}
+/* Separate reset page; all other portal screens remain unchanged. */
+.sc-reset-screen{min-height:100dvh;height:auto!important;padding-block:28px!important;overflow-y:auto}
+.sc-reset-screen .login-card{margin:auto;width:min(510px,100%)!important}
+.sc-reset-screen .sc-reset-head .eyebrow{color:#2a70dc;font-weight:850;letter-spacing:.09em;font-size:11px}
+.sc-reset-screen .sc-reset-head h2{font-size:28px;color:inherit;letter-spacing:-.03em;line-height:1.2;margin:9px 0}
+.sc-reset-screen .sc-reset-head p{font-size:13px;line-height:1.6;color:#59718c;margin:0 0 20px}
+.sc-reset-screen .sc-reset-status{font-size:13px;line-height:1.6;padding:13px 15px;background:#eaf3fc;border:1px solid #d3e7fb;
+  border-radius:11px;margin:14px 0;color:#32546d}
+.sc-reset-screen .sc-reset-status[data-state="error"]{background:#fff1f2;border-color:#f3b8c2;color:#ad3043}
+.sc-reset-screen .sc-reset-status[data-state="success"]{background:#e8f8f3;border-color:#b7e5d4;color:#087b5d}
+.sc-reset-screen .sc-reset-form{display:grid;gap:9px}
+.sc-reset-screen .sc-reset-form[hidden]{display:none!important}
+.sc-reset-screen .sc-reset-form label{font-weight:800;font-size:12px;color:inherit}
+.sc-reset-screen .sc-reset-input{position:relative;width:100%}
+.sc-reset-screen .sc-reset-input input{display:block;width:100%;min-height:49px;padding:12px 54px 12px 14px;
+  border:1px solid #c9d8ea;background:#f6f9fd;border-radius:11px;color:#152d4c;font:inherit;font-size:14px}
+.sc-reset-screen .sc-reset-input input:focus{outline:0;border-color:#377ee7;box-shadow:0 0 0 3px rgba(55,126,231,.14)}
+.sc-reset-screen .sc-reset-eye{position:absolute!important;right:8px!important;top:50%!important;transform:translateY(-50%)!important;
+  width:38px!important;height:38px!important;border:0!important;border-radius:9px;background:transparent!important;
+  display:grid;place-items:center;color:#527299!important;box-shadow:none!important;cursor:pointer}
+.sc-reset-screen .sc-reset-eye:hover{background:rgba(64,125,203,.1)!important}
+.sc-reset-screen .sc-reset-eye svg{width:20px;height:20px;display:block}
+.sc-reset-screen .sc-reset-eye:active svg{transform:scale(.92)}
+.sc-reset-screen .sc-reset-eye:focus-visible{outline:2px solid #367feb;outline-offset:2px}
+.sc-reset-screen .sc-reset-note{font-size:12px;color:#66809b;line-height:1.5;margin:4px 0 6px}
+.sc-reset-screen .sc-reset-form .primary{width:100%;min-height:47px;margin-top:6px;border:0!important;border-radius:11px;background:linear-gradient(110deg,#367deb,#188c91)!important;color:#fff!important;font-size:13px;font-weight:800;box-shadow:0 11px 20px rgba(25,94,155,.16)!important}
+.sc-reset-screen .sc-reset-back{display:block;text-align:center;margin-top:17px;color:#3974bd;font-weight:700;font-size:12px}
+.sc-reset-screen .sc-reset-back:focus-visible{outline:2px solid #367feb;outline-offset:3px}
+html[data-theme="dark"] .sc-reset-screen .sc-reset-head p{color:#b3c9e2}
+html[data-theme="dark"] .sc-reset-screen .sc-reset-status{background:#263f5c;border-color:#3e6486;color:#d2e8fc}
+html[data-theme="dark"] .sc-reset-screen .sc-reset-status[data-state="error"]{background:#492a39;border-color:#8f4d5e;color:#ffd6db}
+html[data-theme="dark"] .sc-reset-screen .sc-reset-status[data-state="success"]{background:#19463c;border-color:#397d68;color:#b4f2d7}
+html[data-theme="dark"] .sc-reset-screen .sc-reset-input input{background:#14283e;border-color:#46617e;color:#e8f3ff}
+html[data-theme="dark"] .sc-reset-screen .sc-reset-eye{color:#c1d5ec!important}
+html[data-theme="dark"] .sc-reset-screen .sc-reset-note{color:#abc1dc}
+html[data-theme="dark"] .sc-reset-screen .sc-reset-back{color:#8fbdff}
+@media(max-width:500px){.sc-forgot-dialog{padding:23px 19px 18px}.sc-reset-screen .login-card{padding:25px 20px!important}.sc-reset-screen .sc-reset-head h2{font-size:25px}}
+@media(prefers-reduced-motion:reduce){.sc-reset-screen .sc-reset-eye:active svg{transform:none}}

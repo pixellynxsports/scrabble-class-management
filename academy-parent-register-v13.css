@@ -1,0 +1,40 @@
+/* Existing-parent linked-student registration — presentation only.
+   The live submission and approval workflow stays in registration.js and Supabase. */
+#parentPortal.ph10-installed .ph13-parent-add-action{display:flex;align-items:center;justify-content:flex-end;min-width:0}
+#parentPortal.ph10-installed #parentChildren.ph13-single{display:flex;justify-content:flex-end;min-height:45px}
+#parentPortal.ph10-installed #parentChildren.ph13-multiple>.parent-card{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:14px;row-gap:7px;align-items:center}
+#parentPortal.ph10-installed #parentChildren.ph13-multiple>.parent-card>.eyebrow{display:none}
+#parentPortal.ph10-installed #parentChildren.ph13-multiple>.parent-card>h2{grid-column:1;grid-row:1;margin:0}
+#parentPortal.ph10-installed #parentChildren.ph13-multiple>.parent-card>.parent-child-tabs{grid-column:1/-1;grid-row:2;width:100%;min-width:0;margin:0}
+#parentPortal.ph10-installed #parentChildren.ph13-multiple>.parent-card>.ph13-parent-add-action{grid-column:2;grid-row:1}
+#parentPortal.ph10-installed .ph13-parent-add-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;border-radius:13px;padding:10px 17px;font-size:12px;font-weight:750;white-space:nowrap;background:linear-gradient(120deg,#3a83e9,#208e9c);border:1px solid rgba(125,177,230,.24);box-shadow:0 7px 18px rgba(30,92,145,.12);cursor:pointer}
+#parentPortal.ph10-installed .ph13-parent-add-button:hover{filter:brightness(1.055)}
+#parentPortal.ph10-installed .ph13-parent-add-button:disabled{opacity:.6;cursor:progress}
+#parentPortal.ph10-installed .ph13-parent-add-button>span:first-child{font-size:19px;line-height:12px;font-weight:500}
+.ph13-registration-form .ph13-help{font-size:12px;line-height:1.6;margin:8px 0 4px;color:#64748b}
+.ph13-parent-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:13px}
+.ph13-parent-facts>div{min-width:0;padding:12px 14px;border-radius:13px;background:#f4f8fd;border:1px solid #dce8f4}
+.ph13-parent-facts>div:last-child{grid-column:1/-1}
+.ph13-parent-facts small{display:block;color:#70849b;font-weight:700;font-size:10px;letter-spacing:.03em;text-transform:uppercase}
+.ph13-parent-facts strong{display:block;color:#1b3552;font-size:13px;line-height:1.55;overflow-wrap:anywhere;margin-top:4px}
+.ph13-registration-form .commitment-check{display:flex!important;align-items:flex-start;gap:11px;margin-top:17px}
+.ph13-registration-form .commitment-check input{flex:0 0 18px!important;width:18px!important;min-height:18px!important;margin:2px 0 0!important;accent-color:#3385c3}
+.ph13-registration-form .commitment-check span{line-height:1.5;font-size:12px}
+.ph13-registration-message{min-height:18px;padding-top:8px}
+.ph13-registration-success{padding:28px 12px}
+.ph13-registration-form button:focus-visible,#parentPortal .ph13-parent-add-button:focus-visible{outline:3px solid #70b8ff;outline-offset:3px}
+html[data-theme="dark"] .ph13-registration-form .ph13-help{color:#aec3d9}
+html[data-theme="dark"] .ph13-parent-facts>div{background:#223650;border-color:#3b5470}
+html[data-theme="dark"] .ph13-parent-facts small{color:#a7bbd5}
+html[data-theme="dark"] .ph13-parent-facts strong{color:#f1f6ff}
+@media(max-width:650px){
+ #parentPortal.ph10-installed #parentChildren.ph13-multiple>.parent-card{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto}
+ #parentPortal.ph10-installed #parentChildren.ph13-multiple>.parent-card>h2{grid-column:1;grid-row:1}
+ #parentPortal.ph10-installed #parentChildren.ph13-multiple>.parent-card>.parent-child-tabs{grid-column:1;grid-row:2}
+ #parentPortal.ph10-installed #parentChildren.ph13-multiple>.parent-card>.ph13-parent-add-action{grid-column:1;grid-row:3;justify-content:stretch}
+ #parentPortal.ph10-installed .ph13-parent-add-button{width:100%;min-height:44px}
+ #parentPortal.ph10-installed #parentChildren.ph13-single .ph13-parent-add-action{width:100%}
+ .ph13-parent-facts{grid-template-columns:1fr}
+ .ph13-parent-facts>div:last-child{grid-column:auto}
+}
+@media(prefers-reduced-motion:reduce){#parentPortal.ph10-installed .ph13-parent-add-button{transition:none!important}}

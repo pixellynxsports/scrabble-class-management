@@ -20,6 +20,9 @@
 <link rel="stylesheet" href="academy-tournament-theme-v11.css?v=20261113.1">
 <link rel="stylesheet" href="academy-scroll-and-night-v12.css?v=20261113.12">
 <link rel="stylesheet" href="academy-appearance-v12-2.css?v=20261113.2">
+<link rel="stylesheet" href="academy-parent-register-v13.css?v=20261125.14">
+<link rel="stylesheet" href="academy-payment-v14.css?v=20261125.14.1">
+<link rel="stylesheet" href="academy-recovery-v14-2.css?v=20261126.14.2">
 </head>
 <body>
 <div id="bootScreen" class="boot-screen">
@@ -57,12 +60,29 @@
     </div>
     <div class="form">
       <label for="loginEmail">Email</label><input id="loginEmail" type="email" autocomplete="username" placeholder="Your login email">
-      <label for="loginPassword">Password</label><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Enter your password">
+      <label for="loginPassword">Password</label><div class="sc-password-wrap"><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Enter your password"><button type="button" id="scPasswordToggle" class="sc-password-eye" aria-label="Show password" aria-pressed="false" title="Show password"></button></div>
+      <button type="button" class="sc-forgot-link" id="scForgotPasswordLink" aria-haspopup="dialog" aria-controls="scForgotOverlay">Forgot password?</button>
       <button class="primary login-submit" id="loginButton" onclick="signIn()"><span>Sign In</span><span aria-hidden="true">→</span></button>
       <div id="loginMessage" class="subtle"></div>
     </div>
     <div class="login-footer"><span class="login-dot"></span> Secure online class records</div>
   </div>
+</div>
+<div id="scForgotOverlay" class="sc-forgot-overlay" hidden aria-hidden="true">
+  <div class="sc-forgot-shade" data-sc-forgot-close></div>
+  <section class="sc-forgot-dialog" role="dialog" aria-modal="true" aria-labelledby="scForgotTitle" aria-describedby="scForgotDescription">
+    <div class="sc-forgot-top"><span class="sc-forgot-mark" aria-hidden="true">✳</span><button type="button" class="sc-forgot-close" id="scForgotClose" aria-label="Close password recovery">×</button></div>
+    <div class="eyebrow">ACCOUNT RECOVERY</div>
+    <h2 id="scForgotTitle">Forgot your password?</h2>
+    <p id="scForgotDescription">Enter your registered email address. We'll send a secure link to reset your password.</p>
+    <form id="scForgotForm" novalidate>
+      <label for="scForgotEmail">Email address</label>
+      <input id="scForgotEmail" type="email" inputmode="email" autocomplete="email" required maxlength="254" placeholder="you@example.com">
+      <p id="scForgotMessage" class="sc-forgot-message" role="status" aria-live="polite"></p>
+      <button type="submit" class="primary sc-forgot-submit" id="scForgotSubmit">Send reset link</button>
+    </form>
+    <button type="button" class="sc-forgot-back" data-sc-forgot-close>Back to login</button>
+  </section>
 </div>
 <div id="passwordChangeScreen" class="password-change-screen hidden">
   <div class="password-change-card">
@@ -368,13 +388,16 @@
 <script src="data/data.js"></script>
 <script src="utils.js?v=20261003.3"></script>
 <script src="data-mappers.js?v=20261003.1"></script>
-<script src="javascript.js?v=20261113.1"></script>
-<script src="registration.js?v=20261003.5"></script>
+<script src="javascript.js?v=20261125.14"></script>
+<script src="registration.js?v=20261125.14"></script>
 <script src="parent-login-email.js?v=20261003.2"></script>
 <script src="tournament.js?v=20261005.8"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="certificate.js?v=20261005.8"></script>
-<script src="academy-parent-hub-v10.js?v=20261113.10"></script>
+<script src="academy-parent-hub-v10.js?v=20261125.14"></script>
+<script src="academy-password-eye-v14.js?v=20261125.14.1"></script>
+<script src="academy-qr-payments-v14.js?v=20261125.14"></script>
+<script src="academy-recovery-v14-2.js?v=20261126.14.2"></script>
 <script>
 window.addEventListener("DOMContentLoaded",()=>{
   const showStartupFallback=()=>{

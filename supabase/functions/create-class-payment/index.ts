@@ -125,6 +125,15 @@ Deno.serve(async (req) => {
     }
 
     const nextCycle = Number(state.currentCycle || 0) + 1;
+    // V14 interlock: do not start Billplz checkout while a QR receipt is awaiting review.
+    // If the optional V14 migration is not deployed yet, preserve the original FPX path.
+    const { data: pendingQr, error: qrReadError } = await admin
+      .from("qr_class_payment_submissions").select("id")
+      .eq("student_id", studentId).eq("cycle_number", nextCycle)
+      .in("status", ["Sending", "Pending Verification"]).limit(1);
+    const qrTableMissing = qrReadError && ["42P01", "PGRST205"].includes(qrReadError.code || "");
+    if (qrReadError && !qrTableMissing) return json({ error: "Unable to check outstanding QR receipts. Please contact the teacher." }, 503);
+    if (pendingQr?.length) return json({ error: "A DuitNow QR receipt is pending verification for this package. Please contact the teacher before using FPX." }, 409);
     const requestKey = `${studentId}:cycle:${nextCycle}`;
 
     const { data: existingRequest } = await admin

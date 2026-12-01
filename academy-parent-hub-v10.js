@@ -228,9 +228,33 @@
     if(typeof openParentPanel==='function')openParentPanel('orders');
     if(typeof openParentOrderDetail==='function')openParentOrderDetail(id);
   }
+  // The old registration button was injected only at DOMContentLoaded, before
+  // this Parent Hub dynamically builds or replaces the student selector.
+  // Attach the authenticated action after every parent render instead.
+  function renderAddStudentAction(){
+    var selector=document.getElementById('parentChildren');
+    if(!selector)return;
+    selector.querySelectorAll('.ph13-parent-add-action').forEach(function(node){node.remove();});
+    selector.classList.remove('ph13-single','ph13-multiple');
+    var account=PARENT_CONTEXT.account;
+    if(teacherPreviewMode || !account || !account.user_id || account.active===false)return;
+    var hasMultiple=!!selector.querySelector('.parent-child-tabs');
+    var holder=document.createElement('div');
+    holder.className='ph13-parent-add-action';
+    holder.innerHTML='<button type="button" class="primary ph13-parent-add-button" id="parentRegistrationEntry"><span aria-hidden="true">+</span><span>Add Student</span></button>';
+    var button=holder.querySelector('button');
+    button.addEventListener('click',function(){
+      if(teacherPreviewMode)return;
+      if(typeof window.openExistingParentRegistration==='function')window.openExistingParentRegistration();
+    });
+    var card=hasMultiple?selector.querySelector('.parent-card'):null;
+    if(card){card.appendChild(holder);selector.classList.add('ph13-multiple');}
+    else{selector.appendChild(holder);selector.classList.add('ph13-single');}
+  }
   function render(){
     mount();
     var content=document.getElementById('parentHubV10Content');if(!content)return;
+    renderAddStudentAction();
     var d=datasets();
     navRefresh(d);
     if(!d){content.innerHTML='<div class="ph10-card">'+empty('No student is linked to this parent account yet. Please contact the teacher.')+'</div>';return;}
