@@ -27,6 +27,21 @@
       <span class="sc-method-text"><strong>${escText(name)}</strong><small>${escText(detail)}</small></span>
       <span class="sc-method-dot" aria-hidden="true"></span></button>`;
   }
+  // Optional WhatsApp: pre-fills a message only. The parent manually adds
+  // the receipt and presses Send; no WhatsApp API is used by the website.
+  function manualWhatsAppUrl(phone,student,cycle,requestId){
+    const msg=[
+      'Banting Scrabble Academy - DuitNow QR Payment Notice',
+      'Student: '+String(student?.student_name||''),
+      'Student ID: '+String(student?.student_id||''),
+      'Package cycle: '+String(cycle),
+      'Amount: RM50.00',
+      'Submission ID: '+String(requestId||''),
+      'The receipt was submitted through the academy website for email review.',
+      'I will attach the receipt to this WhatsApp message manually. Please verify the bank transfer before approval.'
+    ].join('\n');
+    return 'https://wa.me/'+phone+'?text='+encodeURIComponent(msg);
+  }
   const accountInfo=()=>{
     const s=currentStudent();const st=s?parentPaymentState(s.student_id):null;
     return {s,st};
@@ -50,11 +65,15 @@
     const {s,st}=accountInfo();if(!s||!st)return;
     const request=activeRequest(s.student_id);
     if(request&&(request.status==='Pending Verification'||request.status==='Sending')){
-      body.innerHTML=`<div class="sc-gateway sc-qr-pending"><div class="sc-qr-status-mark">✓</div><h3>${request.status==='Sending'?'Receipt is being processed':'Pending Verification'}</h3>
-      <p>Your DuitNow QR payment request is awaiting teacher review. Your package will remain at 4/4 until the payment is verified.</p>
+      body.innerHTML=`<div class="sc-gateway sc-qr-pending"><div class="sc-qr-status-mark">✓</div><h3>${request.status==='Sending'?'Receipt email is being processed':'Pending Verification'}</h3>
+      <p>Your DuitNow QR receipt is being sent to the academy contacts by email for teacher review. Your package will remain at 4/4 until the payment is verified.</p>
       <div class="sc-qr-info"><span>Student</span><strong>${escText(s.student_name)} · ${escText(s.student_id)}</strong><span>Package</span><strong>Cycle ${st.currentCycle+1} · RM50</strong><span>Reference</span><strong class="sc-ref">${escText(request.id)}</strong></div>
       <button class="secondary" type="button" id="scQrRefreshStatus">Refresh verification status</button>
-      <p class="sc-qr-help">Contact the teacher if payment verification takes longer than expected. Do not pay again while this request is pending.</p></div>`;
+      <div class="sc-qr-manual-actions">
+        <a class="sc-save-qr" href="${escText(manualWhatsAppUrl('60105451997',s,st.currentCycle+1,request.id))}" target="_blank" rel="noopener noreferrer">WhatsApp the teacher (optional)</a>
+        <a class="sc-save-qr" href="${escText(manualWhatsAppUrl('601163070557',s,st.currentCycle+1,request.id))}" target="_blank" rel="noopener noreferrer">WhatsApp second recipient (optional)</a>
+      </div>
+      <p class="sc-qr-help">WhatsApp only opens a prepared message; you must attach the receipt and press Send yourself. Email is the official notification. Do not pay again while pending.</p></div>`;
       $('scQrRefreshStatus')?.addEventListener('click',async e=>{e.currentTarget.disabled=true;await refreshParentRequest(s.student_id);renderParentPayment();});
       return;
     }
@@ -102,7 +121,7 @@
       <div id="scQrSubmitError" class="sc-error" role="alert" hidden></div>
       <button class="primary sc-pay-continue" type="button" id="scQrSendReceipt" disabled>Submit Payment Receipt</button>
       <button class="secondary sc-qr-back" type="button" id="scQrBack">← Back to payment methods</button>
-      <p class="sc-qr-help">The receipt is submitted to WhatsApp for delivery to the teacher. It is not saved to Supabase Storage. The fee is not marked Paid until the teacher confirms receipt of the bank transfer.</p></div>`;
+      <p class="sc-qr-help">Your image or PDF receipt is sent by email to two academy contacts. It is not saved to Supabase Storage. You can optionally notify the teacher manually on WhatsApp afterward. Only bank-verified payments activate the next package.</p></div>`;
     $('scQrReceipt').addEventListener('change',e=>{
       const selected=e.currentTarget.files?.[0]||null;
       receipt=validReceipt(selected)?selected:null;
@@ -117,13 +136,13 @@
     if(submitting||!isParent()||!validReceipt(receipt))return;
     const s=currentStudent();if(!s)return;
     submitting=true;const button=$('scQrSendReceipt'),errorBox=$('scQrSubmitError');
-    button.disabled=true;button.textContent='Sending receipt securely…';errorBox.hidden=true;
+    button.disabled=true;button.textContent='Emailing receipt securely…';errorBox.hidden=true;
     try{
       const payload=new FormData();payload.append('student_id',String(s.student_id));payload.append('receipt',receipt,receipt.name);
       payload.append('bank_reference',String($('scQrBankRef')?.value||'').trim());
       const {data,error}=await supabaseClient.functions.invoke('submit-qr-class-payment',{body:payload});
-      if(error)throw new Error(await errorText(error,'Unable to deliver the receipt.'));
-      if(!data?.success)throw new Error(data?.error||'Receipt was not delivered.');
+      if(error)throw new Error(await errorText(error,'Unable to email the receipt.'));
+      if(!data?.success)throw new Error(data?.error||'Email receipt submission was not confirmed.');
       pending.set(String(s.student_id),{id:data.request_id,status:'Pending Verification',cycle_number:data.cycle_number});
       receipt=null;renderParentPayment();
       if(typeof renderParentPortal==='function')renderParentPortal();
@@ -165,7 +184,7 @@
   function createTeacherButton(){
     const payments=$('payments');if(!payments||$('scQrTeacherAction'))return;
     const tools=document.createElement('div');tools.className='sc-teacher-entry panel';
-    tools.innerHTML=`<div><span class="sc-method-title">DUITNOW QR PAYMENTS</span><h3>Payment Verification</h3><p>Review receipts received on WhatsApp and confirm verified transfers.</p></div>
+    tools.innerHTML=`<div><span class="sc-method-title">DUITNOW QR PAYMENTS</span><h3>Payment Verification</h3><p>Review receipts received by email and confirm verified transfers.</p></div>
       <button type="button" class="primary" id="scQrTeacherAction">Review QR Payments <span id="scQrTeacherCount" class="sc-teacher-count">—</span></button>`;
     const target=payments.querySelector('.panel');
     if(target)payments.insertBefore(tools,target);else payments.append(tools);
@@ -196,7 +215,7 @@
     const notice=$('scQrTeacherNotice');if(notice)notice.textContent='Loading payment submissions…';
     const {data,error}=await supabaseClient.from('qr_class_payment_submissions').select('id,student_id,student_name,parent_name,amount,cycle_number,bank_reference,receipt_name,status,review_reason,reviewed_at,created_at').order('created_at',{ascending:false}).limit(250);
     if(error){teacherRows=[];if(notice)notice.textContent='QR review is not available yet. Deploy the V14 database migration and Edge Functions first. '+error.message;renderTeacher();return;}
-    teacherRows=data||[];if(notice)notice.textContent='Check the bank transfer and corresponding WhatsApp receipt before approving.';
+    teacherRows=data||[];if(notice)notice.textContent='Check the bank transfer and corresponding emailed receipt before approving.';
     renderTeacher();const count=teacherRows.filter(r=>r.status==='Pending Verification').length;
     if($('scQrTeacherCount'))$('scQrTeacherCount').textContent=String(count);
   }
@@ -223,10 +242,10 @@
     detail.hidden=false;
     detail.innerHTML=`<div class="sc-details-heading"><div><span class="sc-method-title">PAYMENT DETAILS</span><h3>${escText(item.student_name)} <small>${escText(item.student_id)}</small></h3></div><button type="button" class="sc-close" id="scQrCollapse" aria-label="Collapse payment details">×</button></div>
       <div class="sc-qr-info"><span>Parent</span><strong>${escText(item.parent_name)}</strong><span>Amount</span><strong>RM50.00</strong><span>Package</span><strong>Cycle ${Number(item.cycle_number)||'—'} · 4 classes</strong><span>Class dates</span><strong>To be confirmed</strong>
-      <span>Bank reference</span><strong class="sc-ref">${escText(item.bank_reference||'Not provided — check WhatsApp receipt')}</strong><span>Request reference</span><strong class="sc-ref">${escText(item.id)}</strong>
+      <span>Bank reference</span><strong class="sc-ref">${escText(item.bank_reference||'Not provided — check emailed receipt')}</strong><span>Request reference</span><strong class="sc-ref">${escText(item.id)}</strong>
       <span>Receipt filename</span><strong class="sc-ref">${escText(item.receipt_name)}</strong><span>Submitted</span><strong>${new Date(item.created_at).toLocaleString('en-MY')}</strong>
       <span>Status</span><strong>${escText(item.status)}</strong></div>
-      <p class="sc-qr-help">Receipt images are delivered to the teacher's WhatsApp and are not stored in Supabase. Check the received bank transfer before confirming.</p>
+      <p class="sc-qr-help">Receipts are emailed to the academy recipients and are not stored in Supabase Storage. Check the emailed receipt and actual bank transfer before confirming.</p>
       ${item.status==='Pending Verification'?`<div class="sc-decision-row"><button type="button" id="scQrReject" class="secondary sc-btn-reject">Reject</button><button type="button" id="scQrApprove" class="primary">Approve Payment</button></div>
       <div id="scQrRejectRow" ${rejecting===item.id?'':'hidden'}><label for="scQrRejectReason">Reason for rejection</label><textarea id="scQrRejectReason" rows="2" maxlength="500" placeholder="Explain why the receipt was rejected"></textarea><div class="sc-decision-row"><button type="button" class="secondary" id="scQrCancelReject">Cancel</button><button type="button" class="secondary sc-btn-reject" id="scQrConfirmReject">Confirm Rejection</button></div></div>`:
       `<div class="sc-qr-reviewed-note">${escText(item.status)}${item.review_reason?' · '+escText(item.review_reason):''}</div>`}`;

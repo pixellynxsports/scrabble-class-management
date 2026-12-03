@@ -139,3 +139,7 @@ html[data-theme="dark"] .sc-qr-dialog .sc-qr-info{background:var(--sc-surface-al
 html[data-theme="dark"] .sc-qr-dialog .sc-qr-info span{color:var(--sc-muted)}
 html[data-theme="dark"] .sc-qr-dialog .sc-qr-info strong{color:var(--sc-heading)}
 html[data-theme="dark"] #parentPortal .sc-save-qr{color:#a8c9ff}
+
+/* V14.3 — voluntary WhatsApp links shown only after an email receipt submission */
+#parentPortal .sc-qr-manual-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 18px;margin:14px 0 6px}
+#parentPortal .sc-qr-manual-actions .sc-save-qr{display:inline-block;max-width:100%;overflow-wrap:anywhere;padding:8px 2px}

@@ -5,6 +5,8 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f3f7fc">
+<!-- The single release number shown on both the login page and teacher navigation. -->
+<meta name="sc-release-version" content="14.4">
 <script src="academy-theme.js?v=20261113.2"></script>
 <link rel="stylesheet" href="style.css?v=20261110.2">
 <link rel="stylesheet" href="tournament.css?v=20261012.1">
@@ -21,8 +23,10 @@
 <link rel="stylesheet" href="academy-scroll-and-night-v12.css?v=20261113.12">
 <link rel="stylesheet" href="academy-appearance-v12-2.css?v=20261113.2">
 <link rel="stylesheet" href="academy-parent-register-v13.css?v=20261125.14">
-<link rel="stylesheet" href="academy-payment-v14.css?v=20261125.14.1">
+<link rel="stylesheet" href="academy-payment-v14.css?v=20261201.14.3">
 <link rel="stylesheet" href="academy-recovery-v14-2.css?v=20261126.14.2">
+<link rel="stylesheet" href="academy-version-v14-4.css?v=14.4">
+<link rel="stylesheet" href="academy-login.css?v=20261203.1">
 </head>
 <body>
 <div id="bootScreen" class="boot-screen">
@@ -34,25 +38,29 @@
 </div>
 <div id="loginScreen" class="login-screen">
   <div class="login-card">
-    <div class="login-appearance"><div class="appearance-control" role="group" aria-label="Website appearance">
-  <button type="button" class="appearance-segment" data-appearance-option="light" aria-label="Light mode" title="Light mode">
-    <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.93 4.93l1.56 1.56M17.51 17.51l1.56 1.56M2.5 12h2.2M19.3 12h2.2M4.93 19.07l1.56-1.56M17.51 6.49l1.56-1.56"/></svg>
-  </button>
-  <button type="button" class="appearance-segment" data-appearance-option="auto" aria-label="Automatic theme" title="Automatic theme">
-    <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/></svg>
-  </button>
-  <button type="button" class="appearance-segment" data-appearance-option="dark" aria-label="Night mode" title="Night mode">
-    <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.7 13A8.8 8.8 0 1 1 11 3.3 7.2 7.2 0 0 0 20.7 13Z"/></svg>
-  </button>
-</div></div>
-    <div class="login-brand">
-      <div class="scrabble-mark" aria-hidden="true"><span>S</span><span>C</span></div>
-      <div class="brand">SCRABBLE CLASS<small>Management System</small></div>
-    </div>
+    <header class="login-header">
+      <div class="login-brand">
+        <div class="scrabble-mark" aria-hidden="true"><span>S</span><span>C</span></div>
+        <div class="brand">SCRABBLE CLASS<small>Management System</small></div>
+      </div>
+      <div class="login-appearance">
+        <div class="appearance-control" role="group" aria-label="Website appearance">
+          <button type="button" class="appearance-segment" data-appearance-option="light" aria-label="Light mode" title="Light mode">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.93 4.93l1.56 1.56M17.51 17.51l1.56 1.56M2.5 12h2.2M19.3 12h2.2M4.93 19.07l1.56-1.56M17.51 6.49l1.56-1.56"/></svg>
+          </button>
+          <button type="button" class="appearance-segment" data-appearance-option="auto" aria-label="Automatic theme" title="Automatic theme">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/></svg>
+          </button>
+          <button type="button" class="appearance-segment" data-appearance-option="dark" aria-label="Night mode" title="Night mode">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.7 13A8.8 8.8 0 1 1 11 3.3 7.2 7.2 0 0 0 20.7 13Z"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
     <div class="login-heading">
-      <div class="eyebrow" id="loginEyebrow">TEACHER PORTAL</div>
+      <div class="eyebrow" id="loginEyebrow" hidden>TEACHER PORTAL</div>
       <h2 id="loginTitle">Welcome back</h2>
-      <p class="subtle" id="loginSubtitle"></p>
+      <p class="subtle" id="loginSubtitle" hidden></p>
     </div>
     <div class="login-mode-buttons" aria-label="Choose login type">
       <button type="button" class="login-mode active" id="teacherLoginMode" onclick="setLoginMode('teacher')">Teacher Login</button>
@@ -60,12 +68,17 @@
     </div>
     <div class="form">
       <label for="loginEmail">Email</label><input id="loginEmail" type="email" autocomplete="username" placeholder="Your login email">
-      <label for="loginPassword">Password</label><div class="sc-password-wrap"><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Enter your password"><button type="button" id="scPasswordToggle" class="sc-password-eye" aria-label="Show password" aria-pressed="false" title="Show password"></button></div>
-      <button type="button" class="sc-forgot-link" id="scForgotPasswordLink" aria-haspopup="dialog" aria-controls="scForgotOverlay">Forgot password?</button>
+      <div class="login-password-label">
+        <label for="loginPassword">Password</label>
+        <button type="button" class="sc-forgot-link" id="scForgotPasswordLink" aria-haspopup="dialog" aria-controls="scForgotOverlay">Forgot password?</button>
+      </div>
+      <div class="sc-password-wrap"><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Enter your password"><button type="button" id="scPasswordToggle" class="sc-password-eye" aria-label="Show password" aria-pressed="false" title="Show password"></button></div>
       <button class="primary login-submit" id="loginButton" onclick="signIn()"><span>Sign In</span><span aria-hidden="true">→</span></button>
-      <div id="loginMessage" class="subtle"></div>
+      <div id="loginMessage" class="subtle" role="status"></div>
     </div>
-    <div class="login-footer"><span class="login-dot"></span> Secure online class records</div>
+    <div class="login-footer sc-login-release-footer">
+      <span class="sc-release-chip" data-sc-version aria-label="Application version"></span>
+    </div>
   </div>
 </div>
 <div id="scForgotOverlay" class="sc-forgot-overlay" hidden aria-hidden="true">
@@ -162,6 +175,7 @@
   <div class="side-brand">
     <div class="side-mark" aria-hidden="true"><span>S</span><span>C</span></div>
     <div><div class="side-brand-name">SCRABBLE CLASS</div><div class="side-brand-sub">Management System</div></div>
+    <span class="sc-mobile-sidebar-version" data-sc-version aria-label="Application version"></span>
   </div>
   <div class="side-section-label">WORKSPACE</div>
   <button class="nav active" data-page="home" onclick="page('home')"><span class="nav-icon"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span><span>Overview</span></button>
@@ -172,7 +186,11 @@
   <button class="nav" data-page="orders" onclick="page('orders')"><span class="nav-icon"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l2 14H4L6 7Zm3 0V5a3 3 0 0 1 6 0v2"/></svg></span><span>Orders</span></button>
   <div class="side-section-label">INSIGHTS</div>
   <button class="nav" data-page="reports" onclick="page('reports')"><span class="nav-icon"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V11m5 8V5m5 14v-7m5 7V8M2 21h20"/></svg></span><span>Reports</span></button>
-  <div class="side-footer"><div class="side-footer-label">TEACHER PORTAL</div><div class="side-footer-name">Banting Scrabble Academy</div></div>
+  <div class="side-footer">
+    <div class="side-footer-label">TEACHER PORTAL</div>
+    <div class="side-footer-name">Banting Scrabble Academy</div>
+    <div class="sc-sidebar-release"><span>APPLICATION VERSION</span><strong data-sc-version aria-label="Application version"></strong></div>
+  </div>
 </aside>
 <main class="main">
 <div class="top">
@@ -389,15 +407,27 @@
 <script src="utils.js?v=20261003.3"></script>
 <script src="data-mappers.js?v=20261003.1"></script>
 <script src="javascript.js?v=20261125.14"></script>
-<script src="registration.js?v=20261125.14"></script>
+<script src="registration.js?v=20261203.1"></script>
 <script src="parent-login-email.js?v=20261003.2"></script>
 <script src="tournament.js?v=20261005.8"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="certificate.js?v=20261005.8"></script>
 <script src="academy-parent-hub-v10.js?v=20261125.14"></script>
 <script src="academy-password-eye-v14.js?v=20261125.14.1"></script>
-<script src="academy-qr-payments-v14.js?v=20261125.14"></script>
+<script src="academy-qr-payments-v14.js?v=20261201.14.3"></script>
 <script src="academy-recovery-v14-2.js?v=20261126.14.2"></script>
+<script>
+// A single version setting in the <head> supplies every visible release label.
+// For future releases, update only meta[name="sc-release-version"].
+(function(){
+  const release = document.querySelector('meta[name="sc-release-version"]')?.content.trim();
+  if(!release || !/^[0-9]+(?:\.[0-9]+){1,2}$/.test(release)) return;
+  document.querySelectorAll('[data-sc-version]').forEach(node => {
+    node.textContent = 'v' + release;
+    node.title = 'Banting Scrabble Academy · version ' + release;
+  });
+})();
+</script>
 <script>
 window.addEventListener("DOMContentLoaded",()=>{
   const showStartupFallback=()=>{

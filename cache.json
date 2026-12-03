@@ -1,16 +1,16 @@
 {
-  "version": "20261125.14",
-  "updated": "2026-11-25T00:00:00Z",
+  "version": "20261203.14.4",
+  "updated": "2026-12-03T00:00:00Z",
   "purpose": "Versioned asset references, not a preloading service worker; unchanged assets retain their browser cache.",
   "assets": {
     "style.css": "20261008.1",
     "javascript.js": "20261125.14",
     "favicon.svg": "20261006.2",
     "tournament.css": "20261005.10",
-    "registration.js": "20261125.14",
+    "registration.js": "20261203.1",
     "tournament.js": "20261005.8",
     "certificate.js": "20261005.8",
-    "index.html": "20261125.14",
+    "index.html": "20261203.1",
     "academy-parent-hub-v10.js": "20261125.14",
     "academy-parent-register-v13.css": "20261125.14",
     "academy-payment-v14.css": "20261125.14",
@@ -19,6 +19,8 @@
     "assets/sc-fpx-logo.png": "20261125.14",
     "assets/sc-duitnow-logo.png": "20261125.14",
     "assets/sc-duitnow-payment-qr.png": "20261125.14",
-    "assets/sc-duitnow-payment-qr-focus.png": "20261125.14"
+    "assets/sc-duitnow-payment-qr-focus.png": "20261125.14",
+    "academy-version-v14-4.css": "20261203.14.4",
+    "academy-login.css": "20261203.1"
   }
 }

@@ -1,7 +1,9 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import nodemailer from "npm:nodemailer@9.1.1";
+import { Buffer } from "node:buffer";
 
-// V14: Send the RECEIPT itself to WhatsApp Cloud API, without Supabase Storage.
-// No message can be marked Pending Verification until Meta accepts it.
+// V14.3: Email the RECEIPT itself directly as a Gmail SMTP attachment.
+// No Supabase Storage; not Pending Verification unless both SMTP recipients accepted.
 const cors = {"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
 const json = (obj:unknown,status=200)=>new Response(JSON.stringify(obj),{status,headers:{...cors,"Content-Type":"application/json"}});
 const MAX_BYTES=5*1024*1024;
@@ -73,55 +75,67 @@ Deno.serve(async(req)=>{
    if(alreadyPaid?.length)return json({error:"This package already has a completed payment."},409);
    const {data:bill}=await admin.from("payment_requests").select("status,bill_url").eq("student_id",studentId).eq("cycle_number",cycle).in("status",["Pending","Paid"]).limit(1);
    if(bill?.length){return json({error:"There is already an FPX bill for this package. Contact the teacher before submitting a QR receipt."},409);}
-   const waToken=Deno.env.get("WHATSAPP_CLOUD_ACCESS_TOKEN");
-   const waPhoneId=Deno.env.get("WHATSAPP_PHONE_NUMBER_ID");
-   const waRecipient=Deno.env.get("WHATSAPP_REVIEWER_NUMBER")||"60105451997";
-   const template=mime==="application/pdf"?Deno.env.get("WHATSAPP_QR_DOCUMENT_TEMPLATE"):Deno.env.get("WHATSAPP_QR_IMAGE_TEMPLATE");
-   if(!waToken||!waPhoneId||!template)return json({error:"QR receipt delivery is not configured yet. Please use FPX or contact the teacher."},503);
+   const smtpUsername=(Deno.env.get("QR_EMAIL_SMTP_USERNAME")||"").trim();
+   const smtpPassword=(Deno.env.get("QR_EMAIL_SMTP_APP_PASSWORD")||"").trim();
+   const smtpHost=(Deno.env.get("QR_EMAIL_SMTP_HOST")||"smtp.gmail.com").trim();
+   const smtpPort=Number(Deno.env.get("QR_EMAIL_SMTP_PORT")||"465");
+   const recipients=[...new Set(String(Deno.env.get("QR_EMAIL_RECIPIENTS")||"")
+      .split(",").map(x=>x.trim().toLowerCase()).filter(Boolean))];
+   const emailValid=(v:string)=>/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(v);
+   if(!emailValid(smtpUsername)||!smtpPassword||recipients.length!==2||recipients.some(x=>!emailValid(x))||smtpHost!=="smtp.gmail.com"||smtpPort!==465)
+     return json({error:"DuitNow QR email receipt delivery is not ready. Please use FPX or contact teacher."},503);
    // Insert first; the partial unique index prevents double-clicks and repeated notifications.
    const {data:row,error:insertError}=await admin.from("qr_class_payment_submissions").insert({
      parent_user_id:userData.user.id,student_id:studentId,student_name:student.student_name,
      parent_name:account.parent_name,cycle_number:cycle,amount:50,bank_reference:bankReference||null,
-     receipt_name:receiptName,receipt_mime:mime,receipt_bytes:receipt.size,status:"Sending"
+     receipt_name:receiptName,receipt_mime:mime,receipt_bytes:receipt.size,status:"Sending",notification_channel:"email"
    }).select("id").single();
    if(insertError){
      if(insertError.code==="23505")return json({error:"A QR receipt is already being sent or reviewed for this package."},409);
      return json({error:"Unable to create the pending payment request. Confirm the database migration is installed."},503);
    }
    requestId=row.id;
-   const version=Deno.env.get("WHATSAPP_GRAPH_API_VERSION")||"v23.0";
-   const mediaForm=new FormData();
-   mediaForm.append("messaging_product","whatsapp");
-   mediaForm.append("type",mime);
-   mediaForm.append("file",new File([bytes],receiptName,{type:mime}),receiptName);
-   const mediaResponse=await fetch(`https://graph.facebook.com/${version}/${encodeURIComponent(waPhoneId)}/media`,{
-     method:"POST",headers:{Authorization:`Bearer ${waToken}`},body:mediaForm
+   const flatten=(v:unknown)=>String(v??"").replace(/[\r\n\t]+/g," ").trim();
+   const text=[
+      "Banting Scrabble Academy - DuitNow QR Payment Receipt",
+      "Student: "+flatten(student.student_name),
+      "Student ID: "+flatten(studentId),
+      "Parent: "+flatten(account.parent_name),
+      "Package cycle: "+cycle,
+      "Amount: RM50.00",
+      "Bank reference: "+(bankReference||"Not supplied"),
+      "Submission ID: "+row.id,
+      "",
+      "The attached receipt is not proof of successful bank transfer.",
+      "Please check the bank account before approving in Teacher Portal."
+   ].join("\n");
+   const transport=nodemailer.createTransport({
+      host:smtpHost,port:smtpPort,secure:true,
+      auth:{user:smtpUsername,pass:smtpPassword},
+      connectionTimeout:20000,greetingTimeout:15000,socketTimeout:30000,
+      disableFileAccess:true,disableUrlAccess:true
    });
-   const mediaPayload=await mediaResponse.json().catch(()=>({}));
-   if(!mediaResponse.ok||!mediaPayload.id)throw new Error("WhatsApp could not accept the receipt file.");
-   const mediaId=String(mediaPayload.id);
-   const headerType=mime==="application/pdf"?"document":"image";
-   const variables=[student.student_name,studentId,account.parent_name,String(cycle),"50.00",bankReference||"Not supplied",row.id];
-   const bodyParameters=variables.map(v=>({type:"text",text:String(v).slice(0,1024)}));
-   const mediaObject=headerType==="document"?{id:mediaId,filename:receiptName}:{id:mediaId};
-   const message={messaging_product:"whatsapp",to:waRecipient,type:"template",template:{name:template,
-     language:{code:Deno.env.get("WHATSAPP_TEMPLATE_LANGUAGE")||"en"},components:[
-       {type:"header",parameters:[{type:headerType,[headerType]:mediaObject}]},
-       {type:"body",parameters:bodyParameters}
-     ]}};
-   const messageResponse=await fetch(`https://graph.facebook.com/${version}/${encodeURIComponent(waPhoneId)}/messages`,{
-     method:"POST",headers:{Authorization:`Bearer ${waToken}`,"Content-Type":"application/json"},body:JSON.stringify(message)
-   });
-   const messagePayload=await messageResponse.json().catch(()=>({}));
-   if(!messageResponse.ok||!messagePayload.messages?.[0]?.id)throw new Error("WhatsApp did not accept the notification. Check approved templates and recipient permissions.");
-   const {error:updateError}=await admin.from("qr_class_payment_submissions").update({
-     status:"Pending Verification",whatsapp_media_id:mediaId,whatsapp_message_id:messagePayload.messages[0].id,delivery_error:null
-   }).eq("id",row.id).eq("status","Sending");
-   if(updateError)return json({error:"WhatsApp accepted the message, but status recording failed. Contact the teacher before retrying."},503);
+   let info;
+   try{
+      info=await transport.sendMail({
+         from:{name:"Banting Scrabble Academy",address:smtpUsername},
+         to:recipients[0],bcc:recipients[1],
+         subject:"QR payment receipt for "+flatten(student.student_name)+" ("+flatten(studentId)+")",
+         text,
+         attachments:[{filename:receiptName,content:Buffer.from(bytes),contentType:mime}]
+      });
+   }finally{transport.close();}
+   const accepted=new Set((info.accepted||[]).map((v:unknown)=>String(v).toLowerCase()));
+   if(recipients.some(r=>!accepted.has(r)))throw new Error("SMTP did not accept both recipients.");
+   const {data:updated,error:updateError}=await admin.from("qr_class_payment_submissions").update({
+      status:"Pending Verification",email_message_id:String(info.messageId||"").slice(0,250),
+      email_accepted_count:accepted.size,delivery_error:null
+   }).eq("id",row.id).eq("status","Sending").select("id").single();
+   if(updateError||!updated)return json({error:"Gmail accepted email but database update failed. Contact teacher before retrying."},503);
    return json({success:true,status:"Pending Verification",request_id:row.id,student_id:studentId,cycle_number:cycle});
  }catch(error){
    console.error("QR class receipt delivery failed",error);
-   if(requestId&&admin){await admin.from("qr_class_payment_submissions").update({status:"Delivery Failed",delivery_error:"WhatsApp delivery could not be confirmed."}).eq("id",requestId).eq("status","Sending");}
-   return json({error:"Receipt delivery could not be confirmed. Please check with the teacher before trying again."},502);
+   if(requestId&&admin){await admin.from("qr_class_payment_submissions").update({status:"Delivery Failed",delivery_error:"Gmail SMTP acceptance could not be confirmed."}).eq("id",requestId).eq("status","Sending");}
+   return json({error:"Email receipt delivery could not be confirmed. Please check with the teacher before trying again."},502);
  }
 });
