@@ -40,6 +40,8 @@ html[data-theme="dark"] #loginScreen .login-card .sc-password-wrap>button.sc-pas
 #parentPortal .sc-method:focus-visible{outline:2px solid #397ee0;outline-offset:2px}
 #parentPortal .sc-method-logo{width:65px;flex:0 0 65px;height:38px;background:#fff;border-radius:8px;display:grid;place-items:center;padding:5px}
 #parentPortal .sc-method-logo img{width:100%;height:100%;object-fit:contain}
+#parentPortal .sc-method[data-sc-method="qr"] .sc-method-logo{display:flex;align-items:center;justify-content:center}
+#parentPortal .sc-method[data-sc-method="qr"] .sc-method-logo img{display:block;min-width:0;min-height:0}
 #parentPortal .sc-method-text{display:flex;flex-direction:column;min-width:0;gap:2px}
 #parentPortal .sc-method-text strong{font-size:14px;line-height:1.25;color:var(--ph-heading,#142c4d);white-space:nowrap}
 #parentPortal .sc-method-text small{font-size:10px;font-weight:600;line-height:1.25;color:var(--ph-muted,#6780a0)}

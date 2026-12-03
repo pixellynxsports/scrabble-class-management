@@ -131,6 +131,7 @@ html[data-theme="dark"] #parentPortal.ph10-installed{
 #parentPortal.ph10-installed .ph10-notice.amber{background:rgba(205,156,80,.09);border-color:rgba(210,168,94,.22)}
 #parentPortal.ph10-installed .ph10-notice.amber>svg{color:#c8984e}
 #parentPortal.ph10-installed .ph10-notice.due{background:rgba(208,111,125,.095);border-color:rgba(208,111,125,.23)}
+#parentPortal.ph10-installed .ph10-notice.ph10-package-due{flex-wrap:nowrap;padding-block:12px;gap:12px}
 #parentPortal.ph10-installed .ph10-notice-icon{flex:0 0 28px;width:28px;height:28px;border-radius:50%;display:grid!important;place-items:center;color:#d36e7d;border:1px solid rgba(205,100,120,.24);font-weight:850}
 #parentPortal.ph10-installed .ph10-card-sub{font-size:12px;color:var(--ph-muted);line-height:1.6;margin:13px 0 0}
 #parentPortal.ph10-installed .ph10-progress-label{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:6px 0 19px;flex-wrap:wrap}

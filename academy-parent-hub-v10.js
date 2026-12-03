@@ -98,8 +98,11 @@
       return '<button type="button" class="ph10-order-row" data-ph10-order="'+safe(o['Order ID'])+'"><span class="ph10-list-icon">'+svg('bag')+'</span><span class="ph10-list-copy"><strong>'+safe(o.Product||'Order')+'</strong><small>'+safe(o['Order ID'])+' · Qty '+safe(o.Quantity||1)+' · '+safe(formatDateClient(o['Order Date']))+'</small></span><span class="ph10-list-right"><strong>'+money(o.Total)+'</strong><small>'+safe(o['Order Status']||'Pending')+'</small></span>'+svg('chevron')+'</button>';
     }).join('')+'</div>';
   }
-  function statusNotice(d) {
+  function statusNotice(d, pageName) {
     if(d.archived)return '<div class="ph10-notice archived">'+svg('archive')+'<div><strong>Archived student</strong><span>Historical attendance, payments and order records are available to view.</span></div></div>';
+    if(d.state.status==='Payment Due' && pageName==='package'){
+      return '<div class="ph10-notice due ph10-package-due"><span class="ph10-notice-icon" aria-hidden="true">!</span><div><strong>Package payment due</strong><span>The fee for this four-class package is RM50.</span></div></div>';
+    }
     if(d.state.status==='Payment Due')return '<div class="ph10-notice due"><span class="ph10-notice-icon">!</span><div><strong>Package payment required</strong><span>The current four-class package is complete. The next package fee is RM50.</span></div>'+paymentAction(d.state)+'</div>';
     if(d.state.status==='Almost Due')return '<div class="ph10-notice amber">'+svg('clock')+'<div><strong>One class remaining</strong><span>The current package is at 3 of 4 attended classes.</span></div></div>';
     return '';
@@ -136,7 +139,7 @@
     }).join('');
     var primary='<section class="ph10-card ph10-package-focus"><div class="ph10-card-head"><div><span class="ph10-label">FOUR-CLASS PACKAGE</span><h3>Current class package</h3></div>'+statusBadge(st.status)+'</div><div class="ph10-package-count"><strong>'+st.progress+' <span>/ 4</span></strong><small>classes attended in cycle '+safe(st.currentCycle)+'</small></div><div class="ph10-progress"><span style="width:'+Math.min(100,st.progress/4*100)+'%"></span></div><div class="ph10-class-steps">'+tiles+'</div></section>';
     var support=card('PACKAGE SUMMARY','Your current status','<div class="ph10-fact"><span>Current cycle</span><b>'+safe(st.currentCycle)+'</b></div><div class="ph10-fact"><span>Classes remaining</span><b>'+Math.max(0,4-st.progress)+'</b></div><div class="ph10-fact"><span>Package status</span>'+statusBadge(st.status)+'</div><div class="ph10-fact"><span>Last payment</span><b>'+(st.lastPayment?safe(formatDateClient(st.lastPayment['Payment Date'])):'Not recorded')+'</b></div><div class="ph10-card-bottom">'+paymentAction(st)+'</div>');
-    return '<div class="ph10-package-layout">'+primary+support+'</div>'+statusNotice(d)+card('CLASS HISTORY','Completed classes in this package',rowsAttendance(st.classes));
+    return '<div class="ph10-package-layout">'+primary+support+'</div>'+statusNotice(d,'package')+card('CLASS HISTORY','Completed classes in this package',rowsAttendance(st.classes));
   }
   function attendancePage(d){
     return '<div class="ph10-stat-grid three">'+stat('Recorded classes',d.attendance.length,'All available records')+stat('Present',d.present,'Attended classes','teal')+stat('Absent',d.absent,'Recorded absences','warn')+'</div>'+card('ATTENDANCE RECORDS','Class history',rowsAttendance(d.attendance));
