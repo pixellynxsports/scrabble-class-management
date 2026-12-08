@@ -27,21 +27,6 @@
       <span class="sc-method-text"><strong>${escText(name)}</strong><small>${escText(detail)}</small></span>
       <span class="sc-method-dot" aria-hidden="true"></span></button>`;
   }
-  // Optional WhatsApp: pre-fills a message only. The parent manually adds
-  // the receipt and presses Send; no WhatsApp API is used by the website.
-  function manualWhatsAppUrl(phone,student,cycle,requestId){
-    const msg=[
-      'Banting Scrabble Academy - DuitNow QR Payment Notice',
-      'Student: '+String(student?.student_name||''),
-      'Student ID: '+String(student?.student_id||''),
-      'Package cycle: '+String(cycle),
-      'Amount: RM50.00',
-      'Submission ID: '+String(requestId||''),
-      'The receipt was submitted through the academy website for email review.',
-      'I will attach the receipt to this WhatsApp message manually. Please verify the bank transfer before approval.'
-    ].join('\n');
-    return 'https://wa.me/'+phone+'?text='+encodeURIComponent(msg);
-  }
   const accountInfo=()=>{
     const s=currentStudent();const st=s?parentPaymentState(s.student_id):null;
     return {s,st};
@@ -49,15 +34,30 @@
   function openPanel(){
     const modal=$('parentDetailModal'),body=$('parentDetailBody');
     if(!isParent()||!modal||!body)return;
-    const {s,st}=accountInfo();if(!s||st?.status!=='Payment Due'||parentPaymentProcessing)return;
-    chosen='fpx';receipt=null;submitting=false;
+    const {s,st}=accountInfo();if(!s||(!activeRequest(s.student_id)&&st?.status!=='Payment Due')||parentPaymentProcessing)return;
+    if(submitting)return;
+    chosen=st.paid.length?'fpx':'qr';
+    receipt=null;
     $('parentDetailEyebrow').textContent='CLASS PACKAGE PAYMENT';
     $('parentDetailTitle').textContent='Pay RM50';
     modal.classList.remove('hidden');document.body.classList.add('modal-open');
-    renderParentPayment();
-    refreshParentRequest(s.student_id).then(()=>{
-      if(!modal.classList.contains('hidden')&&String(PARENT_CONTEXT.selectedStudentId)===String(s.student_id))renderParentPayment();
-    }).catch(()=>{});
+    const cached=activeRequest(s.student_id);
+    if(cached){
+      renderParentPayment();
+      const refresh=$('scQrRefreshStatus');
+      if(refresh)refreshReceiptStatus(refresh,s.student_id,cached.id);
+      return;
+    }
+    const loading=document.createElement('p');
+    loading.className='subtle';loading.textContent='Checking payment status…';
+    body.replaceChildren(loading);
+    refreshParentRequest(s.student_id).finally(()=>{
+      if(currentPaymentView(loading,s.student_id))renderParentPayment();
+    });
+  }
+  function currentPaymentView(element,studentId){
+    return element.isConnected && isParent() && !$('parentDetailModal').classList.contains('hidden') &&
+      String(PARENT_CONTEXT.selectedStudentId)===String(studentId);
   }
   function activeRequest(sid){return pending.get(String(sid));}
   function renderParentPayment(){
@@ -66,32 +66,31 @@
     const request=activeRequest(s.student_id);
     if(request&&(request.status==='Pending Verification'||request.status==='Sending')){
       body.innerHTML=`<div class="sc-gateway sc-qr-pending"><div class="sc-qr-status-mark">✓</div><h3>${request.status==='Sending'?'Receipt email is being processed':'Pending Verification'}</h3>
-      <p>Your DuitNow QR receipt is being sent to the academy contacts by email for teacher review. Your package will remain at 4/4 until the payment is verified.</p>
-      <div class="sc-qr-info"><span>Student</span><strong>${escText(s.student_name)} · ${escText(s.student_id)}</strong><span>Package</span><strong>Cycle ${st.currentCycle+1} · RM50</strong><span>Reference</span><strong class="sc-ref">${escText(request.id)}</strong></div>
+      <p>${request.status==='Sending'?'The academy is processing your receipt email.':'The academy has your receipt. The teacher will check the RM50 bank transfer.'}</p>
+      <div class="sc-qr-info"><span>Student</span><strong>${escText(s.student_name)} · ${escText(s.student_id)}</strong><span>Package</span><strong>Cycle ${Number(request.cycle_number)} · RM50</strong><span>Reference</span><strong class="sc-ref">${escText(request.id)}</strong></div>
       <button class="secondary" type="button" id="scQrRefreshStatus">Refresh verification status</button>
-      <div class="sc-qr-manual-actions">
-        <a class="sc-save-qr" href="${escText(manualWhatsAppUrl('60105451997',s,st.currentCycle+1,request.id))}" target="_blank" rel="noopener noreferrer">WhatsApp the teacher (optional)</a>
-        <a class="sc-save-qr" href="${escText(manualWhatsAppUrl('601163070557',s,st.currentCycle+1,request.id))}" target="_blank" rel="noopener noreferrer">WhatsApp second recipient (optional)</a>
-      </div>
-      <p class="sc-qr-help">WhatsApp only opens a prepared message; you must attach the receipt and press Send yourself. Email is the official notification. Do not pay again while pending.</p></div>`;
-      $('scQrRefreshStatus')?.addEventListener('click',async e=>{e.currentTarget.disabled=true;await refreshParentRequest(s.student_id);renderParentPayment();});
+      <p class="sc-qr-help">Keep this reference while your payment is under review.</p></div>`;
+      $('scQrRefreshStatus').addEventListener('click',e=>refreshReceiptStatus(e.currentTarget,s.student_id,request.id));
       return;
     }
-    if(chosen==='qr'){renderQrEntry(s,st);return;}
+    const firstPackage=st.paid.length===0;
+    if(firstPackage)chosen='qr';
     body.innerHTML=`<div class="payment-gateway-card sc-gateway"><div class="payment-gateway-icon">RM</div>
       <h3>4-class package payment</h3>
       <p>Student: <strong>${escText(s.student_name)} (${escText(s.student_id)})</strong></p>
-      <p>Your current package is complete. Select how to pay for the next four classes.</p>
+      <p>${firstPackage?'Your first RM50 package covers four classes.':'Your current package is complete. Select how to pay for the next four classes.'}</p>
       <div class="sc-method-title">CHOOSE PAYMENT METHOD</div>
       <div class="sc-method-list" role="group" aria-label="Choose payment method">
-      ${methodCard('fpx','FPX','Online Banking','assets/sc-fpx-logo.png')}
+      ${firstPackage?'':methodCard('fpx','FPX','Online Banking','assets/sc-fpx-logo.png')}
       ${methodCard('qr','DuitNow QR','QR Payment','assets/sc-duitnow-logo.png')}</div>
       <div class="payment-order-summary"><div><span>Current cycle</span><strong>${st.currentCycle}</strong></div><div><span>Classes completed</span><strong>${st.progress} / 4</strong></div><div><span>Amount</span><strong>RM50.00</strong></div></div>
-      <p class="sc-method-note">FPX takes you to secure Billplz checkout. DuitNow QR lets you pay with your bank and submit a receipt for teacher verification.</p>
-      <button class="primary sc-pay-continue" type="button" id="scQrProceed">Continue with FPX</button>
+      <p class="sc-method-note">${firstPackage?'Pay with your banking app, then submit the receipt for teacher review.':'FPX opens Billplz checkout. With DuitNow QR, pay through your bank and submit the receipt here.'}</p>
+      <button class="primary sc-pay-continue" type="button" id="scQrProceed">${chosen==='qr'?'Continue with DuitNow QR':'Continue with FPX'}</button>
+      <div id="scQrPrepareError" class="sc-error" role="alert" hidden></div>
       <div class="payment-security-note">Only verified payments activate the next four-class package.</div></div>`;
     document.querySelectorAll('#parentDetailBody [data-sc-method]').forEach(el=>el.addEventListener('click',()=>{
       chosen=el.getAttribute('data-sc-method');
+      $('scQrPrepareError').hidden=true;
       document.querySelectorAll('#parentDetailBody [data-sc-method]').forEach(btn=>{
         const on=btn.getAttribute('data-sc-method')===chosen;
         btn.classList.toggle('is-active',on);btn.setAttribute('aria-pressed',String(on));
@@ -99,10 +98,33 @@
       $('scQrProceed').textContent=chosen==='fpx'?'Continue with FPX':'Continue with DuitNow QR';
     }));
     $('scQrProceed')?.addEventListener('click',()=>{
-      if(chosen==='fpx')startParentClassPayment();else renderQrEntry(s,st);
+      if(chosen==='fpx')startParentClassPayment();else prepareQr(s);
     });
   }
-  function renderQrEntry(s,st){
+  async function prepareQr(student){
+    const button=$('scQrProceed'),errorBox=$('scQrPrepareError');
+    if(!button||button.disabled)return;
+    const methods=document.querySelectorAll('#parentDetailBody [data-sc-method]');
+    methods.forEach(method=>{method.disabled=true;});
+    button.disabled=true;button.textContent='Checking QR payment…';errorBox.hidden=true;
+    try{
+      const form=new FormData();
+      form.append('action','prepare');
+      form.append('student_id',String(student.student_id));
+      const {data,error}=await supabaseClient.functions.invoke('submit-qr-class-payment',{body:form});
+      if(error)throw new Error(await errorText(error,'Unable to check QR payment. Please try again.'));
+      if(!data?.success||!Number.isInteger(data.cycle_number)||data.cycle_number<1||data.amount!==50){
+        throw new Error('Could not confirm the RM50 package. Refresh your portal and try again.');
+      }
+      if(currentPaymentView(button,student.student_id))renderQrEntry(student,data.cycle_number);
+    }catch(e){
+      if(currentPaymentView(button,student.student_id)){errorBox.textContent=e.message;errorBox.hidden=false;}
+    }finally{
+      methods.forEach(method=>{method.disabled=false;});
+      button.disabled=false;button.textContent='Continue with DuitNow QR';
+    }
+  }
+  function renderQrEntry(s,cycle){
     chosen='qr';receipt=null;
     const body=$('parentDetailBody');if(!body)return;
     $('parentDetailEyebrow').textContent='DUITNOW QR · CLASS PAYMENT';
@@ -117,11 +139,11 @@
       <small id="scQrFileHelp">JPG, PNG or PDF · Maximum 5 MB · Uploaded once</small><div id="scQrReceiptStatus" class="sc-qr-file-status" role="status">No receipt selected</div>
       <label for="scQrBankRef">Bank transaction reference <span class="sc-optional">(optional)</span></label>
       <input type="text" id="scQrBankRef" maxlength="80" placeholder="Reference shown in your bank receipt" autocomplete="off"></div>
-      <div class="sc-qr-info"><span>Parent</span><strong>${escText(PARENT_CONTEXT.account?.parent_name||'')}</strong><span>Student</span><strong>${escText(s.student_name)} · ${escText(s.student_id)}</strong><span>Next package</span><strong>Cycle ${st.currentCycle+1} · four classes</strong><span>Class dates</span><strong>To be confirmed</strong></div>
+      <div class="sc-qr-info"><span>Parent</span><strong>${escText(PARENT_CONTEXT.account?.parent_name||'')}</strong><span>Student</span><strong>${escText(s.student_name)} · ${escText(s.student_id)}</strong><span>Package</span><strong>Cycle ${cycle} · four classes</strong><span>Class dates</span><strong>To be confirmed</strong></div>
       <div id="scQrSubmitError" class="sc-error" role="alert" hidden></div>
       <button class="primary sc-pay-continue" type="button" id="scQrSendReceipt" disabled>Submit Payment Receipt</button>
       <button class="secondary sc-qr-back" type="button" id="scQrBack">← Back to payment methods</button>
-      <p class="sc-qr-help">Your image or PDF receipt is sent by email to two academy contacts. It is not saved to Supabase Storage. You can optionally notify the teacher manually on WhatsApp afterward. Only bank-verified payments activate the next package.</p></div>`;
+      <p class="sc-qr-help">Your receipt is emailed to the academy. The teacher will check the bank transfer and confirm your package.</p></div>`;
     $('scQrReceipt').addEventListener('change',e=>{
       const selected=e.currentTarget.files?.[0]||null;
       receipt=validReceipt(selected)?selected:null;
@@ -130,32 +152,57 @@
       $('scQrSendReceipt').disabled=!receipt;
     });
     $('scQrBack').addEventListener('click',()=>{receipt=null;chosen='fpx';$('parentDetailEyebrow').textContent='CLASS PACKAGE PAYMENT';$('parentDetailTitle').textContent='Pay RM50';renderParentPayment();});
-    $('scQrSendReceipt').addEventListener('click',submitReceipt);
+    $('scQrSendReceipt').addEventListener('click',()=>submitReceipt(s.student_id,cycle));
   }
-  async function submitReceipt(){
+  async function submitReceipt(studentId,cycle){
     if(submitting||!isParent()||!validReceipt(receipt))return;
-    const s=currentStudent();if(!s)return;
+    if(String(PARENT_CONTEXT.selectedStudentId)!==String(studentId))return;
+    const parentId=PARENT_CONTEXT.account?.user_id;
     submitting=true;const button=$('scQrSendReceipt'),errorBox=$('scQrSubmitError');
     button.disabled=true;button.textContent='Emailing receipt securely…';errorBox.hidden=true;
     try{
-      const payload=new FormData();payload.append('student_id',String(s.student_id));payload.append('receipt',receipt,receipt.name);
+      const payload=new FormData();payload.append('student_id',String(studentId));payload.append('cycle_number',String(cycle));payload.append('receipt',receipt,receipt.name);
       payload.append('bank_reference',String($('scQrBankRef')?.value||'').trim());
       const {data,error}=await supabaseClient.functions.invoke('submit-qr-class-payment',{body:payload});
       if(error)throw new Error(await errorText(error,'Unable to email the receipt.'));
       if(!data?.success)throw new Error(data?.error||'Email receipt submission was not confirmed.');
-      pending.set(String(s.student_id),{id:data.request_id,status:'Pending Verification',cycle_number:data.cycle_number});
-      receipt=null;renderParentPayment();
+      if(!isParent()||PARENT_CONTEXT.account?.user_id!==parentId)return;
+      pending.set(String(studentId),{id:data.request_id,status:'Pending Verification',cycle_number:data.cycle_number});
+      receipt=null;
+      if(currentPaymentView(button,studentId))renderParentPayment();
       if(typeof renderParentPortal==='function')renderParentPortal();
     }catch(e){
       errorBox.textContent=String(e.message||'Unable to submit receipt. Please contact the teacher.');
       errorBox.hidden=false;button.textContent='Retry Receipt Submission';button.disabled=!receipt;
     }finally{submitting=false;}
   }
+  async function refreshReceiptStatus(button,studentId,requestId){
+    button.disabled=true;
+    try{
+      const {data,error}=await supabaseClient.from('qr_class_payment_submissions')
+        .select('id,cycle_number,status,review_reason').eq('id',requestId).eq('student_id',String(studentId)).single();
+      if(error)throw error;
+      if(!currentPaymentView(button,studentId))return;
+      if(['Sending','Pending Verification'].includes(data.status)){
+        pending.set(String(studentId),data);renderParentPayment();return;
+      }
+      pending.delete(String(studentId));
+      const body=$('parentDetailBody');
+      const title=data.status==='Approved'?'Payment approved':data.status==='Rejected'?'Receipt rejected':'Receipt email failed';
+      const detail=data.status==='Approved'?'Your RM50 payment was recorded for cycle '+data.cycle_number+'.':
+        data.status==='Rejected'?(data.review_reason||'Please check with the teacher before submitting another receipt.'):'Please check with the teacher before submitting the receipt again.';
+      body.innerHTML=`<div class="sc-gateway"><h3>${escText(title)}</h3><p>${escText(detail)}</p></div>`;
+      if(typeof loadParentPortal==='function')await loadParentPortal();
+    }catch(e){if(currentPaymentView(button,studentId))notify('Could not refresh this payment status. Please try again.');}
+    finally{button.disabled=false;}
+  }
   async function refreshParentRequest(sid){
     if(!isParent())return;
+    const parentId=PARENT_CONTEXT.account?.user_id;
     const {data,error}=await supabaseClient.from('qr_class_payment_submissions')
       .select('id,status,cycle_number,created_at').eq('student_id',String(sid))
       .in('status',['Sending','Pending Verification','Approved']).order('created_at',{ascending:false}).limit(1);
+    if(!isParent()||PARENT_CONTEXT.account?.user_id!==parentId)return;
     if(error){console.warn('QR verification statuses are unavailable:',error.message);return;}
     const row=data?.[0];
     if(row&&row.status!=='Approved')pending.set(String(sid),row);
@@ -165,7 +212,7 @@
   if(typeof oldParentButton==='function')window.parentPackagePaymentButton=function(state,extraClass=''){
     const sid=PARENT_CONTEXT.selectedStudentId;
     const r=activeRequest(sid);
-    if(isParent()&&r&&['Pending Verification','Sending'].includes(r.status))return `<button class="parent-pay-btn ghost ${escText(extraClass)}" type="button" disabled>Pending QR Review</button>`;
+    if(isParent()&&r&&['Pending Verification','Sending'].includes(r.status))return `<button class="parent-pay-btn ghost ${escText(extraClass)}" type="button" onclick="openParentClassPayment()">Pending QR Review</button>`;
     return oldParentButton(state,extraClass);
   };
   const oldLoadParent=window.loadParentPortal;

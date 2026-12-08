@@ -29,6 +29,14 @@ create table if not exists public.qr_class_payment_submissions (
   updated_at timestamptz not null default now()
 );
 
+-- Existing pre-email submissions used the former messaging channel.
+alter table public.qr_class_payment_submissions
+  add column if not exists notification_channel text not null default 'whatsapp'
+    check (notification_channel in ('email','whatsapp')),
+  add column if not exists email_message_id text,
+  add column if not exists email_accepted_count smallint;
+alter table public.qr_class_payment_submissions alter column notification_channel set default 'email';
+
 -- A new attempt is allowed only after a rejection/delivery failure.
 create unique index if not exists qr_class_one_open_request_per_cycle
   on public.qr_class_payment_submissions(student_id,cycle_number)

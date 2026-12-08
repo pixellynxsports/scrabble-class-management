@@ -1,141 +1,194 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import nodemailer from "npm:nodemailer@9.1.1";
 import { Buffer } from "node:buffer";
 
-// V14.3: Email the RECEIPT itself directly as a Gmail SMTP attachment.
-// No Supabase Storage; not Pending Verification unless both SMTP recipients accepted.
-const cors = {"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
-const json = (obj:unknown,status=200)=>new Response(JSON.stringify(obj),{status,headers:{...cors,"Content-Type":"application/json"}});
-const MAX_BYTES=5*1024*1024;
-const safe=(value:unknown,max=100)=>String(value??"").trim().slice(0,max);
-const keys=()=>({pub:JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")||"{}").default,
-                   secret:JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")||"{}").default});
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const maxFileSize = 5 * 1024 * 1024;
+const packagePrice = 50;
+const classesPerPackage = 4;
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+  status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
+});
+type Database = SupabaseClient;
 
-async function stateFor(admin:ReturnType<typeof createClient>,sid:string){
- // Match Parent Portal and Teacher Portal: the most recent Paid cycle covers
- // the next group of four Present attendances; never infer dates ahead of time.
- const [{data:payments,error:pe},{data:attendance,error:ae}]=await Promise.all([
-   admin.from("payments").select("cycle_number,status").eq("student_id",sid).order("cycle_number"),
-   admin.from("attendance").select("attendance_id,attendance_date,status").eq("student_id",sid).eq("status","Present").order("attendance_date"),
- ]);
- if(pe||ae)throw pe||ae;
- const paid=(payments||[]).filter((p)=>String(p.status).toLowerCase()==="paid");
- const present=attendance||[];
- if(!paid.length)return {cycle:0,progress:0};
- const cycle=Number(paid.at(-1)?.cycle_number)||paid.length;
- const offset=(paid.length-1)*4;
- return {cycle,progress:present.slice(offset,offset+4).length};
+function readEmailSettings() {
+  const username = (Deno.env.get("QR_EMAIL_SMTP_USERNAME") || "").trim();
+  const password = (Deno.env.get("QR_EMAIL_SMTP_APP_PASSWORD") || "").replace(/\s/g, "");
+  const host = (Deno.env.get("QR_EMAIL_SMTP_HOST") || "smtp.gmail.com").trim();
+  const port = Number(Deno.env.get("QR_EMAIL_SMTP_PORT") || "465");
+  const recipients = [...new Set((Deno.env.get("QR_EMAIL_RECIPIENTS") || "")
+    .split(",").map(address => address.trim().toLowerCase()).filter(Boolean))];
+  const validAddress = (address: string) => /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(address);
+  const invalid = [];
+  if (!validAddress(username)) invalid.push("QR_EMAIL_SMTP_USERNAME");
+  if (!password) invalid.push("QR_EMAIL_SMTP_APP_PASSWORD");
+  if (recipients.length !== 2 || !recipients.every(validAddress)) invalid.push("QR_EMAIL_RECIPIENTS");
+  if (host !== "smtp.gmail.com") invalid.push("QR_EMAIL_SMTP_HOST");
+  if (port !== 465) invalid.push("QR_EMAIL_SMTP_PORT");
+  return { username, password, host, port, recipients, invalid };
 }
-function detectMime(bytes:Uint8Array){
- if(bytes.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v))return "image/png";
- if(bytes.length>=3&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255)return "image/jpeg";
- if(bytes.length>=5&&new TextDecoder().decode(bytes.slice(0,5))==="%PDF-")return "application/pdf";
- return null;
+
+const mail = readEmailSettings();
+// Operational status only. Do not log credentials, recipients or receipt contents.
+console.info("QR receipt email settings:", mail.invalid.length ? "check " + mail.invalid.join(", ") : "configured");
+
+function mailTransport() {
+  return nodemailer.createTransport({
+    host: mail.host, port: mail.port, secure: true,
+    auth: { user: mail.username, pass: mail.password },
+    connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 30000,
+    disableFileAccess: true, disableUrlAccess: true,
+  });
 }
-Deno.serve(async(req)=>{
- if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
- if(req.method!=="POST")return json({error:"Method not allowed."},405);
- let requestId:string|null=null;
- let admin:ReturnType<typeof createClient>|null=null;
- try{
-   const length=Number(req.headers.get("content-length")||0);
-   if(length>MAX_BYTES+81920)return json({error:"Receipt must be 5 MB or smaller."},413);
-   const auth=req.headers.get("Authorization")||"";
-   if(!auth.startsWith("Bearer "))return json({error:"Please sign in again."},401);
-   const {pub,secret}=keys();
-   if(!pub||!secret)return json({error:"Supabase server keys are not configured."},503);
-   const url=Deno.env.get("SUPABASE_URL")!;
-   const caller=createClient(url,pub,{global:{headers:{Authorization:auth}}});
-   const {data:userData,error:authError}=await caller.auth.getUser();
-   if(authError||!userData.user)return json({error:"Your session has expired."},401);
-   admin=createClient(url,secret);
-   const form=await req.formData();
-   const studentId=safe(form.get("student_id"),32);
-   const bankReference=safe(form.get("bank_reference"),80);
-   const receipt=form.get("receipt");
-   if(!studentId)return json({error:"Student ID is required."},400);
-   if(!(receipt instanceof File))return json({error:"Please select a receipt image or PDF."},400);
-   if(receipt.size<10||receipt.size>MAX_BYTES)return json({error:"Receipt must be between 10 bytes and 5 MB."},413);
-   const bytes=new Uint8Array(await receipt.arrayBuffer());
-   const mime=detectMime(bytes);
-   const ext=(safe(receipt.name,200).split(".").at(-1)||"").toLowerCase();
-   const correctExt=(mime==="image/png"&&ext==="png")||(mime==="image/jpeg"&&["jpg","jpeg"].includes(ext))||(mime==="application/pdf"&&ext==="pdf");
-   if(!mime||!correctExt)return json({error:"Upload a genuine PNG, JPG or PDF receipt."},400);
-   const receiptName=safe(receipt.name.replace(/[^\w.\- ()]/g,"_"),120)||"receipt";
-   const {data:account,error:accountError}=await caller.from("parent_accounts").select("user_id,parent_name,active").eq("user_id",userData.user.id).maybeSingle();
-   if(accountError||!account||account.active===false)return json({error:"Active parent account required."},403);
-   const {data:link}=await caller.from("parent_students").select("student_id").eq("parent_user_id",userData.user.id).eq("student_id",studentId).maybeSingle();
-   if(!link)return json({error:"This student is not linked to your parent account."},403);
-   const {data:student}=await admin.from("students").select("student_id,student_name,active").eq("student_id",studentId).maybeSingle();
-   if(!student||student.active===false)return json({error:"Student is unavailable."},404);
-   const state=await stateFor(admin,studentId);
-   if(state.progress!==4)return json({error:"The current four-class package is not complete."},409);
-   const cycle=state.cycle+1;
-   const {data:alreadyPaid}=await admin.from("payments").select("payment_id").eq("student_id",studentId).eq("cycle_number",cycle).eq("status","Paid").limit(1);
-   if(alreadyPaid?.length)return json({error:"This package already has a completed payment."},409);
-   const {data:bill}=await admin.from("payment_requests").select("status,bill_url").eq("student_id",studentId).eq("cycle_number",cycle).in("status",["Pending","Paid"]).limit(1);
-   if(bill?.length){return json({error:"There is already an FPX bill for this package. Contact the teacher before submitting a QR receipt."},409);}
-   const smtpUsername=(Deno.env.get("QR_EMAIL_SMTP_USERNAME")||"").trim();
-   const smtpPassword=(Deno.env.get("QR_EMAIL_SMTP_APP_PASSWORD")||"").trim();
-   const smtpHost=(Deno.env.get("QR_EMAIL_SMTP_HOST")||"smtp.gmail.com").trim();
-   const smtpPort=Number(Deno.env.get("QR_EMAIL_SMTP_PORT")||"465");
-   const recipients=[...new Set(String(Deno.env.get("QR_EMAIL_RECIPIENTS")||"")
-      .split(",").map(x=>x.trim().toLowerCase()).filter(Boolean))];
-   const emailValid=(v:string)=>/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(v);
-   if(!emailValid(smtpUsername)||!smtpPassword||recipients.length!==2||recipients.some(x=>!emailValid(x))||smtpHost!=="smtp.gmail.com"||smtpPort!==465)
-     return json({error:"DuitNow QR email receipt delivery is not ready. Please use FPX or contact teacher."},503);
-   // Insert first; the partial unique index prevents double-clicks and repeated notifications.
-   const {data:row,error:insertError}=await admin.from("qr_class_payment_submissions").insert({
-     parent_user_id:userData.user.id,student_id:studentId,student_name:student.student_name,
-     parent_name:account.parent_name,cycle_number:cycle,amount:50,bank_reference:bankReference||null,
-     receipt_name:receiptName,receipt_mime:mime,receipt_bytes:receipt.size,status:"Sending",notification_channel:"email"
-   }).select("id").single();
-   if(insertError){
-     if(insertError.code==="23505")return json({error:"A QR receipt is already being sent or reviewed for this package."},409);
-     return json({error:"Unable to create the pending payment request. Confirm the database migration is installed."},503);
-   }
-   requestId=row.id;
-   const flatten=(v:unknown)=>String(v??"").replace(/[\r\n\t]+/g," ").trim();
-   const text=[
-      "Banting Scrabble Academy - DuitNow QR Payment Receipt",
-      "Student: "+flatten(student.student_name),
-      "Student ID: "+flatten(studentId),
-      "Parent: "+flatten(account.parent_name),
-      "Package cycle: "+cycle,
+
+async function dueCycle(db: Database, studentId: string): Promise<number | null> {
+  // Same rule as calculatePaymentState in the portal. Total paid packages determine
+  // which four Present records are covered, including payment records imported years ago.
+  const [paid, present] = await Promise.all([
+    db.from("payments").select("cycle_number", { count: "exact" })
+      .eq("student_id", studentId).eq("status", "Paid")
+      .order("cycle_number", { ascending: false, nullsFirst: false }).limit(1),
+    db.from("attendance").select("attendance_id", { count: "exact", head: true })
+      .eq("student_id", studentId).eq("status", "Present"),
+  ]);
+  if (paid.error || present.error || paid.count == null || present.count == null) {
+    throw new Error("Unable to read package history");
+  }
+  if (paid.count === 0) return 1;
+  if (present.count < paid.count * classesPerPackage) return null;
+  return (Number(paid.data?.[0]?.cycle_number) || paid.count) + 1;
+}
+
+function receiptMime(bytes: Uint8Array, filename: string) {
+  if (/\.png$/i.test(filename) && [137,80,78,71,13,10,26,10].every((b,i) => bytes[i] === b)) return "image/png";
+  if (/\.jpe?g$/i.test(filename) && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return "image/jpeg";
+  if (/\.pdf$/i.test(filename) && new TextDecoder().decode(bytes.subarray(0,5)) === "%PDF-") return "application/pdf";
+  return null;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ error: "POST required." }, 405);
+  const auth = req.headers.get("Authorization") || "";
+  if (!/^Bearer \S+$/i.test(auth)) return json({ error: "Please sign in as a parent." }, 401);
+  if (Number(req.headers.get("Content-Length")) > maxFileSize + 100000) {
+    return json({ error: "Choose a receipt of 5 MB or less." }, 413);
+  }
+  try {
+    const url = Deno.env.get("SUPABASE_URL");
+    const publicKey = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}").default || Deno.env.get("SUPABASE_ANON_KEY");
+    const serverKey = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}").default || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!url || !publicKey || !serverKey) return json({ error: "Payment service is unavailable." }, 503);
+    const caller = createClient(url, publicKey, { global: { headers: { Authorization: auth } } });
+    const { data: identity, error: authError } = await caller.auth.getUser(auth.slice(7));
+    if (authError || !identity.user) return json({ error: "Please sign in again." }, 401);
+
+    let form: FormData;
+    try { form = await req.formData(); }
+    catch { return json({ error: "Please use the payment form in the Parent Portal." }, 400); }
+    const action = form.get("action") ?? "submit"; // Existing clients submit without an action.
+    const studentId = form.get("student_id");
+    if ((action !== "prepare" && action !== "submit") || typeof studentId !== "string" ||
+        !studentId.trim() || studentId.length > 32) return json({ error: "Choose a student and payment action." }, 400);
+    const db = createClient(url, serverKey);
+    const [parent, link, student] = await Promise.all([
+      caller.from("parent_accounts").select("parent_name,active").eq("user_id", identity.user.id).maybeSingle(),
+      caller.from("parent_students").select("student_id").eq("parent_user_id", identity.user.id).eq("student_id", studentId).maybeSingle(),
+      db.from("students").select("student_name,active").eq("student_id", studentId).maybeSingle(),
+    ]);
+    if (parent.error || link.error || student.error) return json({ error: "Could not check the parent and student records." }, 503);
+    if (!parent.data || parent.data.active === false || !link.data) return json({ error: "An active parent account linked to this student is required." }, 403);
+    if (!student.data || student.data.active === false) return json({ error: "Student is inactive or unavailable." }, 404);
+
+    const cycle = await dueCycle(db, studentId);
+    if (cycle === null) return json({ error: "The current package still has classes remaining." }, 409);
+    const expectedCycle = form.get("cycle_number");
+    if (expectedCycle !== null && String(cycle) !== expectedCycle) {
+      return json({ error: "The package has changed. Refresh your portal and check its payment status." }, 409);
+    }
+    const [paid, bill, prior] = await Promise.all([
+      db.from("payments").select("payment_id").eq("student_id", studentId).eq("cycle_number", cycle).eq("status", "Paid").limit(1),
+      db.from("payment_requests").select("status").eq("student_id", studentId).eq("cycle_number", cycle).in("status", ["Pending","Paid"]).limit(1),
+      db.from("qr_class_payment_submissions").select("id").eq("student_id", studentId).eq("cycle_number", cycle)
+        .in("status", ["Sending","Pending Verification","Approved"]).limit(1),
+    ]);
+    if (paid.error || bill.error || prior.error) return json({ error: "Could not check existing payments. Please contact the teacher." }, 503);
+    if (paid.data?.length) return json({ error: "This package is already paid." }, 409);
+    if (bill.data?.length) return json({ error: "There is already an FPX bill for this package. Please check with the teacher." }, 409);
+    const duplicate = () => json({ error: "A QR payment is already on record for this package. Refresh the portal to check its status." }, 409);
+    if (prior.data?.length) return duplicate();
+    if (mail.invalid.length) return json({ error: "DuitNow QR receipt email is unavailable. Please contact the teacher." }, 503);
+
+    if (action === "prepare") {
+      // Check Gmail login before showing a QR code. This sends no email and creates no payment.
+      const transport = mailTransport();
+      try { await transport.verify(); }
+      catch { return json({ error: "The academy email service is unavailable. Please check with the teacher before paying." }, 503); }
+      finally { transport.close(); }
+      return json({ success: true, cycle_number: cycle, amount: packagePrice });
+    }
+
+    const receipt = form.get("receipt");
+    if (!(receipt instanceof File)) return json({ error: "Select a JPG, PNG or PDF receipt." }, 400);
+    if (receipt.size < 10 || receipt.size > maxFileSize) return json({ error: "Choose a receipt between 10 bytes and 5 MB." }, 413);
+    const bytes = new Uint8Array(await receipt.arrayBuffer());
+    const mime = receiptMime(bytes, receipt.name);
+    if (!mime) return json({ error: "Choose a genuine JPG, PNG or PDF with its original extension." }, 400);
+    const receiptName = receipt.name.replace(/[^\w. ()-]/g, "_").slice(0, 120) || "receipt";
+    const bankRef = String(form.get("bank_reference") || "").trim().slice(0, 80);
+    const { data: row, error: insertError } = await db.from("qr_class_payment_submissions").insert({
+      parent_user_id: identity.user.id, student_id: studentId, student_name: student.data.student_name,
+      parent_name: parent.data.parent_name, cycle_number: cycle, amount: packagePrice, bank_reference: bankRef || null,
+      receipt_name: receiptName, receipt_mime: mime, receipt_bytes: receipt.size, status: "Sending", notification_channel: "email",
+    }).select("id").single();
+    if (insertError?.code === "23505") return duplicate();
+    if (insertError || !row) return json({ error: "Could not create the receipt submission. Please contact the teacher." }, 503);
+
+    const singleLine = (value: string) => String(value ?? "").replace(/[\r\n\t]+/g, " ").trim();
+    const text = [
+      "Banting Scrabble Academy – DuitNow QR payment receipt",
+      "Student: " + singleLine(student.data.student_name),
+      "Student ID: " + singleLine(studentId),
+      "Parent: " + singleLine(parent.data.parent_name),
+      "Package cycle: " + cycle,
       "Amount: RM50.00",
-      "Bank reference: "+(bankReference||"Not supplied"),
-      "Submission ID: "+row.id,
+      "Bank reference: " + (singleLine(bankRef) || "Not supplied"),
+      "Submission ID: " + row.id,
       "",
-      "The attached receipt is not proof of successful bank transfer.",
-      "Please check the bank account before approving in Teacher Portal."
-   ].join("\n");
-   const transport=nodemailer.createTransport({
-      host:smtpHost,port:smtpPort,secure:true,
-      auth:{user:smtpUsername,pass:smtpPassword},
-      connectionTimeout:20000,greetingTimeout:15000,socketTimeout:30000,
-      disableFileAccess:true,disableUrlAccess:true
-   });
-   let info;
-   try{
-      info=await transport.sendMail({
-         from:{name:"Banting Scrabble Academy",address:smtpUsername},
-         to:recipients[0],bcc:recipients[1],
-         subject:"QR payment receipt for "+flatten(student.student_name)+" ("+flatten(studentId)+")",
-         text,
-         attachments:[{filename:receiptName,content:Buffer.from(bytes),contentType:mime}]
+      "Check the RM50 credit in the business bank account before approving this request in Teacher Portal → Payments.",
+    ].join("\n");
+    const transport = mailTransport();
+    let messageId = "";
+    let acceptedCount = 0;
+    try {
+      const sent = await transport.sendMail({
+        from: { name: "Banting Scrabble Academy", address: mail.username },
+        to: mail.recipients[0], bcc: mail.recipients[1],
+        subject: "QR payment receipt for " + singleLine(student.data.student_name) + " (" + singleLine(studentId) + ")",
+        text, attachments: [{ filename: receiptName, content: Buffer.from(bytes), contentType: mime }],
       });
-   }finally{transport.close();}
-   const accepted=new Set((info.accepted||[]).map((v:unknown)=>String(v).toLowerCase()));
-   if(recipients.some(r=>!accepted.has(r)))throw new Error("SMTP did not accept both recipients.");
-   const {data:updated,error:updateError}=await admin.from("qr_class_payment_submissions").update({
-      status:"Pending Verification",email_message_id:String(info.messageId||"").slice(0,250),
-      email_accepted_count:accepted.size,delivery_error:null
-   }).eq("id",row.id).eq("status","Sending").select("id").single();
-   if(updateError||!updated)return json({error:"Gmail accepted email but database update failed. Contact teacher before retrying."},503);
-   return json({success:true,status:"Pending Verification",request_id:row.id,student_id:studentId,cycle_number:cycle});
- }catch(error){
-   console.error("QR class receipt delivery failed",error);
-   if(requestId&&admin){await admin.from("qr_class_payment_submissions").update({status:"Delivery Failed",delivery_error:"Gmail SMTP acceptance could not be confirmed."}).eq("id",requestId).eq("status","Sending");}
-   return json({error:"Email receipt delivery could not be confirmed. Please check with the teacher before trying again."},502);
- }
+      const accepted = new Set((sent.accepted || []).map((address: unknown) => String(address).toLowerCase()));
+      if (!mail.recipients.every(address => accepted.has(address))) throw new Error("Recipient acceptance incomplete");
+      acceptedCount = accepted.size;
+      messageId = String(sent.messageId || "").slice(0, 250);
+    } catch {
+      await db.from("qr_class_payment_submissions")
+        .update({ status: "Delivery Failed", delivery_error: "Email acceptance for both recipients could not be confirmed." })
+        .eq("id", row.id).eq("status", "Sending");
+      return json({ error: "Receipt email could not be confirmed. Give the teacher this reference: " + row.id + ". Please do not pay again." }, 502);
+    } finally { transport.close(); }
+
+    // Keep the same request reserved if the email went out but its database update fails.
+    const { data: updated, error: updateError } = await db.from("qr_class_payment_submissions").update({
+      status: "Pending Verification", email_message_id: messageId, email_accepted_count: acceptedCount, delivery_error: null,
+    }).eq("id", row.id).eq("status", "Sending").select("id").single();
+    if (updateError || !updated) return json({ error: "The receipt was emailed. Give the teacher this reference before retrying: " + row.id }, 503);
+    return json({ success: true, status: "Pending Verification", request_id: row.id, student_id: studentId, cycle_number: cycle });
+  } catch {
+    return json({ error: "The payment service could not complete the request. Please check your portal or contact the teacher before trying again." }, 503);
+  }
 });

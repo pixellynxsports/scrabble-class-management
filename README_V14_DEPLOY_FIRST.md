@@ -1,5 +1,7 @@
 # Banting Scrabble Academy V14 — full integration package
 
+**Historical V14 release.** The current DuitNow QR deployment and payment rules are in [QR class receipt setup](README_V14_3_EMAIL_RECEIPTS.md).
+
 **Version:** 2026-11-25.14  
 **Base:** V13 full real website (existing Parent Hub, teacher records, student registration, FPX/Billplz, attendance and certificates retained)  
 **IMPORTANT:** The ZIP is a deployable *source package*, not a completed live deployment. Uploading the files to GitHub Pages **does not apply SQL migrations, deploy Supabase Edge Functions, register a WhatsApp Business Platform sender, configure Meta-approved templates or perform any payments.** Do not claim production functionality before staging tests.

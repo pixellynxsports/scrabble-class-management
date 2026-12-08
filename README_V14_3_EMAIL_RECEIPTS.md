@@ -1,35 +1,24 @@
-# V14.3 – Automatic email QR receipt notifications + optional manual WhatsApp
+# DuitNow QR class receipts
 
-## Design
+Parents can pay RM50 for their first four-class package. A further RM50 package becomes available when the student has used all four classes in the current paid package. The Parent Portal uses the cycle returned by the server.
 
-- Parent pays via DuitNow and selects JPG, PNG or PDF proof (max 5 MB).
-- Signed-in parent submits via `submit-qr-class-payment` Edge Function.
-- Edge Function emails the actual attachment using Gmail SMTP (TLS port 465) to **two** addresses specified in the secret `QR_EMAIL_RECIPIENTS`.
-- No Supabase Storage, database BLOB or client-side persisted receipt. The email provider itself retains transmitted mail and attachments under its policies.
-- Upon SMTP acceptance for both recipients, request becomes Pending Verification, **not Paid**.
-- Teacher reviews emailed receipt, independently checks bank statement, and Approves or Rejects inside Teacher Portal via existing restricted `review-qr-class-payment`.
-- After submission parent optionally opens WhatsApp to either known recipient using a prefilled text message. Parent must attach the receipt and press Send. No WhatsApp Cloud API / paid WhatsApp templates.
-- FPX/Billplz remains unchanged.
+## Payment and review
+
+1. The parent selects **Pay**, then **Continue with DuitNow QR**. The server checks the parent–student link, package eligibility, existing payment requests and the Gmail connection before showing the merchant QR.
+2. After paying, the parent selects a JPG, PNG or PDF up to 5 MB and clicks **Submit Payment Receipt**. The submission function checks eligibility again and emails the attachment to both academy recipients. It processes the file in memory. Supabase stores the request reference, receipt filename, type and size, package, delivery status and review details.
+3. The teacher opens the attachment in email, checks the bank credit, then opens **Teacher Portal → Payments → Review QR Payments**. The email's Submission ID matches the portal's Request reference.
+4. **Approve Payment** records the verified RM50 for the indicated cycle. **Reject** records the reason and allows a fresh submission. A pending request can be opened in the Parent Portal to refresh the teacher's decision.
 
 ## Deployment
 
-1. Back up your live GitHub repository before replacing the website files. Upload the **contents** of `scrabble-class-management-main/`, not the directory itself as a nested folder.
-2. QR Edge Function **v4** was deployed separately in Supabase (project `mzqfpdyjvhpqicbgmvfe`). Do not redeploy the old WhatsApp function from a previous ZIP.
-3. The `supabase/functions/submit-qr-class-payment/index.ts` source in this ZIP must be kept aligned with the deployed SMTP function before any future redeployment.
-4. In Supabase Dashboard > Edge Functions > Secrets, add (never commit credentials to GitHub):
-   - QR_EMAIL_SMTP_USERNAME = pixellynxsports@gmail.com
-   - QR_EMAIL_SMTP_APP_PASSWORD = a Google 16-character App Password (not Gmail login password)
-   - QR_EMAIL_SMTP_HOST = smtp.gmail.com (optional, default)
-   - QR_EMAIL_SMTP_PORT = 465 (optional, default)
-   - QR_EMAIL_RECIPIENTS = first@example.com,second@example.com (REPLACE BOTH)
-5. Confirm both recipients have granted permission to receive academy payment information and keep their email accounts secure.
-6. Use a test parent linked to a test student with a genuinely payment-due package. Do **not** transfer real money for the test.
-7. Check both inboxes, ensure the attachment opens and matches the submission reference, then test Teacher Portal review against a safe test record only.
+Upload the revised website files to the existing GitHub Pages project. The server source is in `supabase/functions/submit-qr-class-payment/index.ts`. The approval endpoint is `review-qr-class-payment`. Both endpoints authenticate the user. A fresh project requires the class-payment SQL in `supabase/sql/20261125_qr_class_payments.sql` and the project's existing student, package, payment and parent-account tables.
 
-## Important constraints
+Set these private values under Supabase **Edge Functions → Secrets** for QR receipt delivery.
 
-- Supabase Auth's Gmail SMTP is **not automatically shared** with Edge Functions; add the App Password as a new private secret.
-- Until all three required secrets are configured, QR submission **fails closed**; parents must use FPX or contact teacher.
-- Successful SMTP acceptance does not guarantee inbox delivery. Gmail also imposes volume/attachment limits.
-- Avoid sending confidential receipt files to unauthorized recipient addresses.
-- The QR Payment page already displays a bank QR. Until email integration is successfully tested, consider hiding QR checkout or prominently warning parents not to pay via QR.
+| Name | Value |
+| --- | --- |
+| `QR_EMAIL_SMTP_USERNAME` | Sending Gmail address |
+| `QR_EMAIL_SMTP_APP_PASSWORD` | Gmail app password for that sender |
+| `QR_EMAIL_RECIPIENTS` | Two different academy email addresses, separated by a comma |
+
+The function uses Gmail SMTP on port 465. The account-recovery SMTP settings are separate. A Gmail connection check verifies login. A full delivery test also checks that both attachments arrive and that approval updates the intended test package.
