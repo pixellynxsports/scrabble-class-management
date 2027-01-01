@@ -100,10 +100,14 @@
   }
   function statusNotice(d, pageName) {
     if(d.archived)return '<div class="ph10-notice archived">'+svg('archive')+'<div><strong>Archived student</strong><span>Historical attendance, payments and order records are available to view.</span></div></div>';
+    if(window.academyChildStatus?.(d.s)==='QR under review')return '<div class="ph10-notice">'+svg('clock')+'<div><strong>Receipt under review</strong><span>Wait for teacher confirmation before paying again.</span></div>'+(pageName?'':paymentAction(d.state))+'</div>';
+    const reason=window.academyReceiptIssue?.(d.sid);
+    if(reason&&d.state.status==='Payment Due')return '<div class="ph10-notice due"><div><strong>Check your last receipt</strong><span>'+safe(reason)+' If money left your account, check with the teacher before paying again.</span></div>'+(pageName?'':paymentAction(d.state))+'</div>';
+    if(!d.state.paid.length)return '<div class="ph10-notice due"><div><strong>First payment · RM50</strong><span>One package covers four classes.</span></div>'+(pageName?'':paymentAction(d.state))+'</div>';
     if(d.state.status==='Payment Due' && pageName==='package'){
       return '<div class="ph10-notice due ph10-package-due"><span class="ph10-notice-icon" aria-hidden="true">!</span><div><strong>Package payment due</strong><span>The fee for this four-class package is RM50.</span></div></div>';
     }
-    if(d.state.status==='Payment Due')return '<div class="ph10-notice due"><span class="ph10-notice-icon">!</span><div><strong>Package payment required</strong><span>The current four-class package is complete. The next package fee is RM50.</span></div>'+paymentAction(d.state)+'</div>';
+    if(d.state.status==='Payment Due')return '<div class="ph10-notice due"><span class="ph10-notice-icon">!</span><div><strong>Package payment required</strong><span>The current four-class package is complete. The next package fee is RM50.</span></div>'+(pageName?'':paymentAction(d.state))+'</div>';
     if(d.state.status==='Almost Due')return '<div class="ph10-notice amber">'+svg('clock')+'<div><strong>One class remaining</strong><span>The current package is at 3 of 4 attended classes.</span></div></div>';
     return '';
   }
@@ -114,12 +118,12 @@
       stat('Orders',d.orders.length,'Historical records'),stat('Student status','Archived','Read-only information','warn')
     ].join(''):[
       stat('Package progress',d.state.progress+' / 4','Classes used'),stat('Attendance rate',d.rate+'%',d.present+' present · '+d.absent+' absent','teal'),
-      stat('Current cycle',d.state.currentCycle,'Four-class package'),stat('Payment status',d.state.status,'Current package',d.state.status==='Paid'?'teal':'warn')
+      stat('Current cycle',d.state.currentCycle,'Four-class package'),stat('Payment status',window.academyChildStatus?.(d.s)||d.state.status,'Current package',d.state.status==='Paid'?'teal':'warn')
     ].join(''))+'</div>';
     view+=statusNotice(d);
     view+='<div class="ph10-two-col">';
     if(!d.archived){
-      view+=card('CURRENT PACKAGE','Your class progress','<div class="ph10-progress-label"><strong>'+d.state.progress+' of 4 classes</strong>'+statusBadge(d.state.status)+'</div><div class="ph10-progress"><span style="width:'+Math.min(100,d.state.progress/4*100)+'%"></span></div><p class="ph10-card-sub">'+(4-d.state.progress)+' classes remaining in this package</p><button type="button" class="ph10-text-action" data-ph10-nav="package">View package '+svg('arrow')+'</button>','ph10-package-peek');
+      view+=card('CURRENT PACKAGE','Your class progress','<div class="ph10-progress-label"><strong>'+d.state.progress+' of 4 classes</strong>'+statusBadge(window.academyChildStatus?.(d.s)||d.state.status)+'</div><div class="ph10-progress"><span style="width:'+Math.min(100,d.state.progress/4*100)+'%"></span></div><p class="ph10-card-sub">'+(4-d.state.progress)+' classes remaining in this package</p><button type="button" class="ph10-text-action" data-ph10-nav="package">View package '+svg('arrow')+'</button>','ph10-package-peek');
     }else {
       view+=card('HISTORICAL RECORDS','Archived student','<p class="ph10-card-sub">Current classes and live package updates are unavailable for archived students.</p><button type="button" class="ph10-text-action" data-ph10-nav="history">View archived details '+svg('arrow')+'</button>');
     }
@@ -137,8 +141,8 @@
       var a=st.classes[i];
       return '<div class="ph10-class-step '+(a?'done':'waiting')+'"><div class="ph10-step-index">'+(a?svg('check'):String(i+1))+'</div><strong>Class '+(i+1)+'</strong><small>'+(a?safe(formatDateClient(a.Date)):'Remaining slot')+'</small></div>';
     }).join('');
-    var primary='<section class="ph10-card ph10-package-focus"><div class="ph10-card-head"><div><span class="ph10-label">FOUR-CLASS PACKAGE</span><h3>Current class package</h3></div>'+statusBadge(st.status)+'</div><div class="ph10-package-count"><strong>'+st.progress+' <span>/ 4</span></strong><small>classes attended in cycle '+safe(st.currentCycle)+'</small></div><div class="ph10-progress"><span style="width:'+Math.min(100,st.progress/4*100)+'%"></span></div><div class="ph10-class-steps">'+tiles+'</div></section>';
-    var support=card('PACKAGE SUMMARY','Your current status','<div class="ph10-fact"><span>Current cycle</span><b>'+safe(st.currentCycle)+'</b></div><div class="ph10-fact"><span>Classes remaining</span><b>'+Math.max(0,4-st.progress)+'</b></div><div class="ph10-fact"><span>Package status</span>'+statusBadge(st.status)+'</div><div class="ph10-fact"><span>Last payment</span><b>'+(st.lastPayment?safe(formatDateClient(st.lastPayment['Payment Date'])):'Not recorded')+'</b></div><div class="ph10-card-bottom">'+paymentAction(st)+'</div>');
+    var primary='<section class="ph10-card ph10-package-focus"><div class="ph10-card-head"><div><span class="ph10-label">FOUR-CLASS PACKAGE</span><h3>Current class package</h3></div>'+statusBadge(window.academyChildStatus?.(d.s)||st.status)+'</div><div class="ph10-package-count"><strong>'+st.progress+' <span>/ 4</span></strong><small>classes attended in cycle '+safe(st.currentCycle)+'</small></div><div class="ph10-progress"><span style="width:'+Math.min(100,st.progress/4*100)+'%"></span></div><div class="ph10-class-steps">'+tiles+'</div></section>';
+    var support=card('PACKAGE SUMMARY','Your current status','<div class="ph10-fact"><span>Current cycle</span><b>'+safe(st.currentCycle)+'</b></div><div class="ph10-fact"><span>Classes remaining</span><b>'+Math.max(0,4-st.progress)+'</b></div><div class="ph10-fact"><span>Package status</span>'+statusBadge(window.academyChildStatus?.(d.s)||st.status)+'</div><div class="ph10-fact"><span>Last payment</span><b>'+(st.lastPayment?safe(formatDateClient(st.lastPayment['Payment Date'])):'Not recorded')+'</b></div><div class="ph10-card-bottom">'+paymentAction(st)+'</div>');
     return '<div class="ph10-package-layout">'+primary+support+'</div>'+statusNotice(d,'package')+card('CLASS HISTORY','Completed classes in this package',rowsAttendance(st.classes));
   }
   function attendancePage(d){
@@ -147,7 +151,7 @@
   function paymentsPage(d){
     var amount=d.payments.filter(function(p){return String(p.Status||'').toLowerCase()==='paid';}).reduce(function(sum,p){return sum+cleanNum(p.Amount);},0);
     var summary='<div class="ph10-stat-grid three">'+stat('Payment records',d.payments.length,'Recorded transactions')+stat('Total paid',money(amount),'Recorded paid amounts','teal')+stat('Latest payment',d.payments.length?safe(formatDateClient(d.payments[0]['Payment Date'])):'—','Most recent record')+'</div>';
-    if(!d.archived){summary=statusNotice(d)+summary+card('CURRENT PACKAGE','Payment status','<div class="ph10-fact"><span>Current cycle</span><b>'+safe(d.state.currentCycle)+'</b></div><div class="ph10-fact"><span>Status</span>'+statusBadge(d.state.status)+'</div><div class="ph10-fact"><span>Package fee</span><b>RM50.00</b></div><div class="ph10-card-bottom">'+paymentAction(d.state)+'</div>');}
+    if(!d.archived){summary=statusNotice(d,'payments')+summary+card('CURRENT PACKAGE','Payment status','<div class="ph10-fact"><span>Current cycle</span><b>'+safe(d.state.currentCycle)+'</b></div><div class="ph10-fact"><span>Status</span>'+statusBadge(window.academyChildStatus?.(d.s)||d.state.status)+'</div><div class="ph10-fact"><span>Package fee</span><b>RM50.00</b></div><div class="ph10-card-bottom">'+paymentAction(d.state)+'</div>');}
     return summary+card('PAYMENT RECORDS','Payment history',rowsPayments(d.payments));
   }
   function ordersPage(d){return '<div class="ph10-stat-grid three">'+stat('Total orders',d.orders.length,'Available records')+stat('Paid orders',d.orders.filter(function(o){return orderPaymentDisplay(o).label==='Paid';}).length,'Payment recorded','teal')+stat('Awaiting collection',d.orders.filter(function(o){return String(o['Collection Status']||'').toLowerCase()==='not collected';}).length,'Not yet collected')+'</div>'+card('ORDER RECORDS','My orders',rowsOrders(d.orders));}
@@ -197,7 +201,7 @@
       if(order){event.preventDefault();openOrder(order.getAttribute('data-ph10-order'));return;}
       if(event.target.closest('#ph10MoreToggle')){event.preventDefault();setMore(!mobileMenuOpen);return;}
       if(event.target.closest('#parentChildren .parent-child-tab')){
-        if(page!=='overview')go('overview');
+        if(!availablePages(datasets()).some(x=>x[0]===page))go('overview');
         return;
       }
       if(mobileMenuOpen&&!event.target.closest('#ph10MoreMenu'))setMore(false);
@@ -266,6 +270,22 @@
     var title=pageName?pageName[1]:'Overview';
     var panels=page==='overview'?overview(d):page==='package'&&!d.archived?packagePage(d):page==='attendance'?attendancePage(d):page==='payments'?paymentsPage(d):page==='orders'?ordersPage(d):page==='certificates'&&!d.archived?certsPage(d):page==='tournaments'&&!d.archived?tournamentsPage(d):page==='history'?historyPage(d):overview(d);
     content.innerHTML=header(title,descriptions[page]||'',d)+'<div class="ph10-page-content">'+panels+'</div>';
+    if(!teacherPreviewMode){
+      const applications=PARENT_CONTEXT.applications||[];
+      const due=PARENT_CONTEXT.students.filter(s=>s.active!==false&&parentPaymentState(s.student_id).status==='Payment Due'&&window.academyChildStatus?.(s)!=='QR under review');
+      const top=document.createElement('div');top.className='family-tools';
+      top.innerHTML='<div id="academyReturn" role="status" hidden></div>';
+      if(due.length>1||due.length===1&&due[0].student_id!==d.sid){
+        top.innerHTML+='<div class="family-summary"><div><strong>'+due.length+' '+(due.length===1?'student needs':'students need')+' payment</strong><small>RM'+due.length*50+' total · RM50 for four classes each</small></div><button class="primary" id="familyOpen">Choose students</button></div>';
+        top.querySelector('#familyOpen').onclick=()=>{if(!due.some(x=>x.student_id===d.sid))selectParentChild(due[0].student_id);openParentClassPayment();};
+      }
+      if(applications.length&&page==='overview'){
+        const details=document.createElement('details');details.className='family-applications';
+        details.innerHTML='<summary>Registrations · '+applications.filter(a=>a.status==='Pending Review').length+' awaiting review</summary>'+applications.map(a=>'<p><strong>'+safe(a.student_name)+'</strong> · #'+safe(a.registration_id)+' · '+safe(a.status)+(a.rejection_reason?' — '+safe(a.rejection_reason):'')+'</p>').join('');
+        top.append(details);
+      }
+      content.querySelector('.ph10-page-content').prepend(top);showPaymentReturnNotice();
+    }
     if(page==='certificates')Promise.resolve(hydrateParentCertificateCards()).catch(function(){});
   }
   var oldRender=renderParentPortal;
