@@ -3,8 +3,8 @@ let DATA={students:[],attendance:[],payments:[],orders:[],achievements:[],cancel
 let orderTab='Scrabble Set';let currentProfileId='';let studentView='active';let selectedOrderIds=new Set();let studentSortKey='studentName';let studentSortDirection='asc';
 const supabaseClient=window.supabase.createClient(window.SUPABASE_URL,window.SUPABASE_PUBLISHABLE_KEY);
 let authReady=false;
-let loginMode='teacher';
-let currentUserRole='teacher';
+let loginMode='parent';
+let currentUserRole='guest';
 let PARENT_CONTEXT={account:null,students:[],achievements:[],tournaments:[]};
 let teacherPreviewMode=false;
 let teacherPreviewPreviousPage='students';
@@ -13,7 +13,7 @@ let parentNoticeTimer=null;
 let parentTournamentExpiryTimer=null;
 let parentTournamentRefreshTimer=null;
 let passwordChangeInProgress=false;
-let authInitialised=false;
+let authInitialised=false,activeUserId=null;
 const parentPaymentReturn=new URLSearchParams(window.location.search).get('payment_return')==='1';
 let parentPaymentProcessing=false;
 let parentPaymentReturnHandled=false;
@@ -56,7 +56,7 @@ async function loadRemoteData(){
   // can never block the main Teacher Portal startup.
   return {students:(s.data||[]).map(studentFromDb),attendance:(a.data||[]).map(attendanceFromDb),payments:(p.data||[]).map(paymentFromDb),orders:(o.data||[]).map(orderFromDb),achievements:[],cancellations,config:cfg};
 }
-async function refreshOnline(silent=false){if(currentUserRole==='parent'){await loadParentPortal();return;}try{DATA=await loadRemoteData();document.getElementById('connection').textContent='● Online';document.getElementById('connection').classList.remove('off');renderAll();if(!silent)appNotify('Online data refreshed.')}catch(e){document.getElementById('connection').textContent='● Connection error';document.getElementById('connection').classList.add('off');if(!silent)appNotify(e.message||e);throw e}}
+async function refreshOnline(silent=false){if(currentUserRole==='parent'){await loadParentPortal();return;}if(currentUserRole!=='teacher')return;try{const loaded=await loadRemoteData();if(currentUserRole!=='teacher')return;DATA=loaded;document.getElementById('connection').textContent='● Online';document.getElementById('connection').classList.remove('off');renderAll();if(!silent)appNotify('Online data refreshed.')}catch(e){document.getElementById('connection').textContent='● Connection error';document.getElementById('connection').classList.add('off');if(!silent)appNotify(e.message||e);throw e}}
 async function getCurrentParentAccount(){const {data,error}=await supabaseClient.auth.getUser();if(error)throw dbError(error);const uid=data.user?.id;if(!uid)throw new Error('Your session has expired. Please sign in again.');const {data:account,error:accountError}=await supabaseClient.from('parent_accounts').select('user_id,parent_name,email,whatsapp,active,must_change_password').eq('user_id',uid).maybeSingle();if(accountError)throw dbError(accountError);return account;}
 async function loadParentPortal(){
   const account=await getCurrentParentAccount();
@@ -138,8 +138,12 @@ async function loadParentPortal(){
     }
   }
 
+  const applicationResult=await supabaseClient.from('student_registrations')
+    .select('registration_id,student_name,status,submitted_at,rejection_reason').eq('parent_user_id',account.user_id)
+    .in('status',['Pending Review','Rejected']).order('submitted_at',{ascending:false});
+  if(currentUserRole!=='parent'||teacherPreviewMode)return;
   PARENT_CONTEXT={
-    account,
+    applications:applicationResult.data||[],account,
     students,
     attendance,
     payments,
@@ -147,7 +151,8 @@ async function loadParentPortal(){
     reviewRequests,
     achievements:[],
     tournaments,
-    selectedStudentId:ids[0]||''
+    selectedStudentId: students.find(s=>s.student_id===PARENT_CONTEXT.selectedStudentId)?.student_id ||
+      students.find(s=>s.active!==false)?.student_id||ids[0]||''
   };
 
   renderParentPortal();
@@ -155,7 +160,9 @@ async function loadParentPortal(){
 
   const activeIds=students.filter(x=>x.active!==false).map(x=>String(x.student_id));
   if(activeIds.length){
+    const context=PARENT_CONTEXT;
     loadAchievementsSafely(activeIds).then(records=>{
+      if(PARENT_CONTEXT!==context||currentUserRole!=="parent")return;
       PARENT_CONTEXT.achievements=records;
       renderParentPortal();
     }).catch(()=>{});
@@ -249,7 +256,7 @@ function selectParentChild(id){PARENT_CONTEXT.selectedStudentId=String(id);rende
 function parentPackagePaymentButton(state,extraClass=''){
   const active=state.status==='Payment Due';
   if(teacherPreviewMode)return `<button class="parent-pay-btn ghost ${extraClass}" disabled>Preview Only</button>`;
-  return `<button class="parent-pay-btn ${active?'active':'ghost'} ${extraClass}" ${active?`onclick="openParentClassPayment()"`:'disabled'}>Pay</button>`;
+  return `<button class="parent-pay-btn ${active?'active':'ghost'} ${extraClass}" ${active?`onclick="openParentClassPayment()"`:'disabled'}>Pay RM50</button>`;
 }
 function renderActionRequired(state){
   const box=document.getElementById('parentActionRequired');
@@ -322,51 +329,58 @@ async function openParentClassPayment(){
   document.body.classList.add('modal-open');
 }
 
-async function startParentClassPayment(){
-  if(parentPaymentProcessing)return;
-  const s=PARENT_CONTEXT.students.find(x=>String(x.student_id)===String(PARENT_CONTEXT.selectedStudentId));
-  if(!s)return;
-  const state=parentPaymentState(s.student_id);
-  if(state.status!=='Payment Due')return;
-
-  const button=document.getElementById('parentRealPayButton');
+async function startParentClassPayment(selected){
+  if(parentPaymentProcessing||currentUserRole!=='parent'||teacherPreviewMode)return;
+  const ids=selected||[PARENT_CONTEXT.selectedStudentId];
+  if(!ids.length)return;
+  const cycles=Object.fromEntries(ids.map(id=>{const st=parentPaymentState(id);return [id,st.paid.length?st.currentCycle+1:1]}));
+  const button=document.getElementById('scQrProceed')||document.getElementById('parentRealPayButton');
   parentPaymentProcessing=true;
-  if(button){button.disabled=true;button.textContent='Creating secure payment...';}
-
+  if(button){button.disabled=true;button.textContent='Opening Billplz…';}
   try{
-    const redirectUrl=window.location.origin+window.location.pathname+'?payment_return=1';
-    const {data,error}=await supabaseClient.functions.invoke('create-class-payment',{
-      body:{student_id:String(s.student_id),redirect_url:redirectUrl}
-    });
-    if(error)throw new Error(error.message||'Unable to start the payment.');
-    if(!data?.success || !data?.bill_url)throw new Error(data?.error||'Billplz did not return a payment link.');
-    window.location.assign(data.bill_url);
+    const owner=PARENT_CONTEXT.account.user_id;
+    const redirect_url=location.origin+location.pathname.replace(/index\.html$/,'')+'?payment_return=1';
+    const {data,error}=await supabaseClient.functions.invoke('create-class-payment',{body:{student_ids:ids,cycles,redirect_url}});
+    if(error){
+      let message;try{message=(await error.context.json()).error;}catch{}
+      throw new Error(message||'Could not confirm checkout. Check your payments before retrying.');
+    }
+    if(!data?.success||data.amount!==50*ids.length||!/^https:\/\/(www\.)?billplz\.com\/bills\/[a-zA-Z0-9_-]+$/.test(data.bill_url)||
+      !data.items?.every(i=>cycles[i.student_id]===i.cycle_number)||data.items.length!==ids.length)
+      throw new Error('Payment details have changed. Refresh before paying.');
+    if(PARENT_CONTEXT.account?.user_id!==owner)throw new Error('Please sign in again.');
+    try{sessionStorage.setItem('academy-checkout',JSON.stringify({owner,cycles}));}catch{}
+    location.assign(data.bill_url);
   }catch(e){
     parentPaymentProcessing=false;
-    if(button){button.disabled=false;button.textContent='Continue to secure payment';}
-    appNotify(e.message||'Unable to start the payment. Please try again.');
+    if(button){button.disabled=false;button.textContent='Continue with FPX';}
+    const alert=document.getElementById('scQrPrepareError');
+    if(alert){alert.hidden=false;alert.textContent=e.message;}else appNotify(e.message);
   }
 }
-
+let paymentReturnMessage='';
 function showPaymentReturnNotice(){
-  if(!parentPaymentReturn)return;
-  const box=document.getElementById('parentActionRequired');
-  if(!box)return;
-  box.innerHTML=`<div class="action-required action-payment-return"><div class="action-icon">✓</div><div class="action-copy"><div class="eyebrow">PAYMENT RETURNED</div><h3>We are checking your payment.</h3><p>Billplz has returned you to the Parent Portal. Your payment status will update after the secure confirmation reaches our system.</p></div></div>`;
-  box.classList.remove('hidden');
+  const box=document.getElementById('academyReturn');
+  if(box){box.hidden=!paymentReturnMessage;box.textContent=paymentReturnMessage;}
 }
-
 async function checkReturnedPayment(){
-  if(!parentPaymentReturn || currentUserRole!=='parent')return;
+  if(!parentPaymentReturn||currentUserRole!=='parent')return;
+  let saved;try{saved=JSON.parse(sessionStorage.getItem('academy-checkout'));}catch{}
+  const owner=PARENT_CONTEXT.account?.user_id;
+  const pairs=owner&&saved?.owner===owner?Object.entries(saved.cycles||{}):[];
+  paymentReturnMessage='Checking your payment. Please wait before paying again.';
   showPaymentReturnNotice();
-  for(let i=0;i<4;i++){
-    await new Promise(resolve=>setTimeout(resolve,1500));
-    try{await loadParentPortal();}catch(e){console.error('Payment return refresh failed',e);}
-    const s=PARENT_CONTEXT.students.find(x=>String(x.student_id)===String(PARENT_CONTEXT.selectedStudentId));
-    if(s && parentPaymentState(s.student_id).status!=='Payment Due')break;
+  let paid=false;
+  for(let i=0;i<5;i++){
+    if(currentUserRole!=='parent'||PARENT_CONTEXT.account?.user_id!==owner)return;
+    if(pairs.length&&pairs.every(([id,n])=>parentPaymentState(id).paid.some(p=>Number(p['Cycle Number'])===n))){paid=true;break;}
+    if(i<4){await new Promise(r=>setTimeout(r,1800));if(PARENT_CONTEXT.account?.user_id!==owner)return;try{await loadParentPortal();}catch{}}
   }
-  try{history.replaceState({},document.title,window.location.pathname);}catch(e){}
+  paymentReturnMessage=paid?'Payment confirmed · RM'+(pairs.length*50)+' across '+pairs.length+' package(s).':'Payment not confirmed yet. Refresh your portal. If your bank deducted money, contact the teacher before paying again.';
+  showPaymentReturnNotice();
+  try{history.replaceState({},document.title,location.pathname);if(paid)sessionStorage.removeItem('academy-checkout');}catch{}
 }
+window.addEventListener('pageshow',e=>{if(e.persisted&&parentPaymentProcessing){parentPaymentProcessing=false;closeParentPanel();refreshOnline(true).catch(()=>{});}});
 function orderPaymentDisplay(order){
   const proof=String(order?.['Payment Proof Status']||'Not Submitted');
   const paid=String(order?.['Payment Status']||'').toLowerCase()==='paid';
@@ -831,7 +845,7 @@ function renderParentPortal(){
   if(!PARENT_CONTEXT.students.some(s=>String(s.student_id)===String(PARENT_CONTEXT.selectedStudentId)))PARENT_CONTEXT.selectedStudentId=PARENT_CONTEXT.students[0].student_id;
   // A single linked student already has a prominent identity in the hero.
   // Keep the child chooser only when there is an actual choice to make.
-  selector.innerHTML=PARENT_CONTEXT.students.length>1?`<div class="parent-card"><div class="eyebrow">MY CHILDREN</div><h2>Choose a student</h2><div class="parent-child-tabs">${PARENT_CONTEXT.students.map(s=>{const active=String(s.student_id)===String(PARENT_CONTEXT.selectedStudentId);return `<button class="parent-child-tab ${active?'active':''}" onclick="selectParentChild('${esc(s.student_id)}')"><span>${esc(s.student_name)}</span><small>${esc(s.student_id)} · ${esc(s.normal_class_time||'Class time not recorded')}</small></button>`}).join('')}</div></div>`:'';
+  selector.innerHTML=PARENT_CONTEXT.students.length>1?`<div class="parent-card"><div class="eyebrow">MY CHILDREN</div><h2>Choose a student</h2><div class="parent-child-tabs">${PARENT_CONTEXT.students.map(s=>{const active=String(s.student_id)===String(PARENT_CONTEXT.selectedStudentId);return `<button aria-pressed="${active}" class="parent-child-tab ${active?'active':''}" onclick="selectParentChild('${esc(s.student_id)}')"><span>${esc(s.student_name)}</span><small>${esc(s.student_id)} · ${esc(s.active===false?'Archived':window.academyChildStatus?.(s)||parentPaymentState(s.student_id).status)}</small></button>`}).join('')}</div></div>`:'';
   const s=PARENT_CONTEXT.students.find(x=>String(x.student_id)===String(PARENT_CONTEXT.selectedStudentId));if(!s){dashboard.innerHTML='';return;}
   const sid=String(s.student_id);
   if(s.active===false){
@@ -1010,7 +1024,7 @@ function closeTeacherParentPreview(){
   page(teacherPreviewPreviousPage||'students');
 }
 
-function hideParentPortal(){document.getElementById('parentPortal')?.classList.add('hidden');document.querySelector('.app')?.classList.remove('hidden');}
+function hideParentPortal(){document.getElementById('parentPortal')?.classList.add('hidden');document.querySelector('.app')?.classList.toggle('hidden',currentUserRole!=='teacher');}
 async function run(fn,...args){
   if(!authReady)throw new Error('Please sign in first.');
   switch(fn){
@@ -1141,8 +1155,17 @@ async function run(fn,...args){
     case 'getStudentDetail': {const sid=String(args[0]);const d=await loadRemoteData();const student=d.students.find(s=>String(s['Student ID'])===sid);if(!student)throw new Error('Student not found.');const achievements=await loadAchievementsSafely([sid]);return {student,attendance:d.attendance.filter(a=>String(a['Student ID'])===sid),payments:d.payments.filter(p=>String(p['Student ID'])===sid),orders:d.orders.filter(o=>String(o['Student ID'])===sid),achievements,paymentStatus:paymentStateFor(sid)};}
     case 'saveAchievement': {const r=args[0]||{};const sid=String(r.studentId||'').trim();const title=String(r.title||'').trim();if(!sid||!title)throw new Error('Student and achievement title are required.');const student=DATA.students.find(s=>String(s['Student ID'])===sid);if(!student)throw new Error('Student not found.');const user=(await supabaseClient.auth.getUser()).data.user;const payload={student_id:sid,title,category:String(r.category||'Achievement').trim()||'Achievement',achievement_date:String(r.achievementDate||isoDate(new Date())).slice(0,10),description:String(r.description||'').trim(),created_by:user?.id||null};let uploadedPath='';const file=r.file;if(file){if(file.size>10*1024*1024)throw new Error('Attachment must be 10 MB or smaller.');const allowed=['application/pdf','image/jpeg','image/png','image/webp','application/vnd.openxmlformats-officedocument.wordprocessingml.document'];if(file.type&&!allowed.includes(file.type))throw new Error('Use PDF, JPG, PNG, WEBP or DOCX for the attachment.');const cleanName=String(file.name||'attachment').replace(/[^a-zA-Z0-9._-]+/g,'_').slice(-120);uploadedPath=sid+'/'+crypto.randomUUID()+'-'+cleanName;const {error:uploadError}=await supabaseClient.storage.from('student-achievements').upload(uploadedPath,file,{contentType:file.type||'application/octet-stream',upsert:false});if(uploadError)throw dbError(uploadError);payload.file_path=uploadedPath;payload.file_name=file.name||cleanName;payload.file_type=file.type||'';payload.file_size=file.size||0;}const {error}=await supabaseClient.from('student_achievements').insert(payload);if(error){if(uploadedPath)await supabaseClient.storage.from('student-achievements').remove([uploadedPath]);throw dbError(error);}return loadRemoteData();}
     case 'deleteAchievement': {const id=String(args[0]||'');const {data:record,error:readError}=await supabaseClient.from('student_achievements').select('achievement_id,student_id,file_path').eq('achievement_id',id).maybeSingle();if(readError)throw dbError(readError);if(!record)throw new Error('Achievement record not found.');if(record.file_path){const {error:fileError}=await supabaseClient.storage.from('student-achievements').remove([record.file_path]);if(fileError)throw dbError(fileError);}const {error}=await supabaseClient.from('student_achievements').delete().eq('achievement_id',id);if(error)throw dbError(error);return loadRemoteData();}
-    case 'saveStudent': {const r=args[0];const name=String(r.studentName||'').trim();if(!name)throw new Error('Student name is required.');const normal=String(r.normalClassTime||'').trim();if(!['10:30 AM','2:00 PM'].includes(normal))throw new Error('Choose 10:30 AM or 2:00 PM.');const email=String(r.email||'').trim(),phone=String(r.whatsapp||'').trim();if(email&&DATA.students.some(s=>String(s.Email||'').trim().toLowerCase()===email.toLowerCase()))throw new Error('A student with this email already exists.');if(phone&&DATA.students.some(s=>String(s.WhatsApp||'').trim()===phone))throw new Error('A student with this WhatsApp number already exists.');const id=nextLocalId('SC',DATA.students,'Student ID');const row={student_id:id,student_name:name,school:String(r.school||'').trim(),age:Number.isFinite(Number(r.age))&&String(r.age).trim()!==''?Number(r.age):null,scrabble_experience:String(r.experience||'').trim(),parent_guardian:String(r.parentGuardian||'').trim(),whatsapp:phone,emergency_contact:String(r.emergency||'').trim(),normal_class_time:normal,email,registration_date:String(r.registrationDate||isoDate(new Date())).slice(0,10),active:true,commitment_confirmed:r.commitment?'Yes':'No',google_form_row:null,form_source_hash:'MANUAL'};const {error:studentError}=await supabaseClient.from('students').insert(row);if(studentError)throw dbError(studentError);const paymentId=nextLocalId('PAY',DATA.payments,'Payment ID');const {error:paymentError}=await supabaseClient.from('payments').insert({payment_id:paymentId,student_id:id,cycle_number:1,amount:50,payment_date:row.registration_date,classes_covered:'First 4 classes (prepaid)',status:'Paid',notes:'Initial 4-class payment received',attendance_ids_covered:'',payment_type:'Initial 4-Class Package',prepaid:'Yes'});if(paymentError){throw dbError(paymentError)}return loadRemoteData();}
-    case 'updateStudent': {const r=args[0]||{};const id=String(r.studentId||'').trim();if(!id)throw new Error('Student ID is required.');const existing=DATA.students.find(s=>String(s['Student ID'])===id);if(!existing)throw new Error('Student not found.');const name=String(r.studentName||'').trim();if(!name)throw new Error('Student name is required.');const normal=String(r.normalClassTime||'').trim();if(!['10:30 AM','2:00 PM'].includes(normal))throw new Error('Choose 10:30 AM or 2:00 PM.');const email=String(r.email||'').trim(),phone=String(r.whatsapp||'').trim();const duplicateEmail=DATA.students.find(s=>String(s['Student ID'])!==id&&email&&String(s.Email||'').trim().toLowerCase()===email.toLowerCase());if(duplicateEmail)throw new Error('A student with this email already exists.');const duplicatePhone=DATA.students.find(s=>String(s['Student ID'])!==id&&phone&&String(s.WhatsApp||'').trim()===phone);if(duplicatePhone)throw new Error('A student with this WhatsApp number already exists.');const payload={student_name:name,school:String(r.school||'').trim(),age:Number.isFinite(Number(r.age))&&String(r.age).trim()!==''?Number(r.age):null,scrabble_experience:String(r.experience||'').trim(),parent_guardian:String(r.parentGuardian||'').trim(),whatsapp:phone,emergency_contact:String(r.emergency||'').trim(),normal_class_time:normal,email,registration_date:String(r.registrationDate||existing['Registration Date']||isoDate(new Date())).slice(0,10),commitment_confirmed:r.commitment?'Yes':'No'};const {error}=await supabaseClient.from('students').update(payload).eq('student_id',id);if(error)throw dbError(error);return loadRemoteData();}
+    case 'saveStudent': {
+      const r=args[0];
+      const row={student_name:r.studentName.trim(),school:r.school.trim(),age:r.age?Number(r.age):null,
+        scrabble_experience:r.experience,parent_guardian:r.parentGuardian.trim(),whatsapp:r.whatsapp.trim(),
+        emergency_contact:r.emergency.trim(),normal_class_time:r.normalClassTime,email:r.email.trim(),
+        registration_date:r.registrationDate||isoDate(new Date()),commitment_confirmed:r.commitment?'Yes':'No'};
+      const {data,error}=await supabaseClient.rpc('academy_add_student',{p_details:row,p_paid:r.paid===true,p_link:r.link||null});
+      if(error)throw dbError(error);
+      return data;
+    }
+    case 'updateStudent': {const r=args[0]||{};const id=String(r.studentId||'').trim();if(!id)throw new Error('Student ID is required.');const existing=DATA.students.find(s=>String(s['Student ID'])===id);if(!existing)throw new Error('Student not found.');const name=String(r.studentName||'').trim();if(!name)throw new Error('Student name is required.');const normal=String(r.normalClassTime||'').trim();if(!['10:30 AM','2:00 PM'].includes(normal))throw new Error('Choose 10:30 AM or 2:00 PM.');const email=String(r.email||'').trim(),phone=String(r.whatsapp||'').trim();const payload={student_name:name,school:String(r.school||'').trim(),age:Number.isFinite(Number(r.age))&&String(r.age).trim()!==''?Number(r.age):null,scrabble_experience:String(r.experience||'').trim(),parent_guardian:String(r.parentGuardian||'').trim(),whatsapp:phone,emergency_contact:String(r.emergency||'').trim(),normal_class_time:normal,email,registration_date:String(r.registrationDate||existing['Registration Date']||isoDate(new Date())).slice(0,10),commitment_confirmed:r.commitment?'Yes':'No'};const {error}=await supabaseClient.from('students').update(payload).eq('student_id',id);if(error)throw dbError(error);return loadRemoteData();}
     case 'createFullBackup': {const data=await loadRemoteData();const payload={...data,exportedAt:new Date().toISOString(),note:'Scrabble Class Management Supabase backup'};const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='Scrabble_Class_Supabase_Backup_'+isoDate(new Date())+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return {ok:true,fileName:a.download};}
     case 'syncNewStudents': case 'syncFormOrders': return loadRemoteData();
     default: throw new Error('Online action not supported: '+fn);
@@ -1151,23 +1174,52 @@ async function run(fn,...args){
 function setConnection(text,off=false){const el=document.getElementById('connection');if(!el)return;el.textContent=text;el.classList.toggle('off',off)}
 function showBoot(){document.getElementById('bootScreen')?.classList.remove('hidden')}
 function hideBoot(){document.getElementById('bootScreen')?.classList.add('hidden')}
-function showLogin(message=''){document.getElementById('loginScreen')?.classList.remove('hidden');const msg=document.getElementById('loginMessage');if(msg)msg.textContent=message;setConnection('● Sign in required',true)}
+function showLogin(message=''){document.querySelector('.app')?.classList.add('hidden');document.getElementById('loginScreen')?.classList.remove('hidden');const msg=document.getElementById('loginMessage');if(msg&&(message||msg.textContent==='Signing in…'))msg.textContent=message;setConnection('● Sign in required',true)}
 function hideLogin(){document.getElementById('loginScreen')?.classList.add('hidden')}
 function setLoginMode(mode){loginMode=mode==='parent'?'parent':'teacher';const teacher=document.getElementById('teacherLoginMode'),parent=document.getElementById('parentLoginMode'),eyebrow=document.getElementById('loginEyebrow'),title=document.getElementById('loginTitle'),subtitle=document.getElementById('loginSubtitle'),button=document.getElementById('loginButton'),email=document.getElementById('loginEmail'),password=document.getElementById('loginPassword'),msg=document.getElementById('loginMessage');teacher?.classList.toggle('active',loginMode==='teacher');parent?.classList.toggle('active',loginMode==='parent');if(loginMode==='parent'){eyebrow.textContent='PARENT PORTAL';title.textContent='Welcome back';subtitle.textContent="Sign in to view your child's class records.";button.querySelector('span')?.replaceChildren(document.createTextNode('Parent Sign In'));email.placeholder='Parent email';password.placeholder='Enter your password';}else{eyebrow.textContent='TEACHER PORTAL';title.textContent='Welcome back';subtitle.textContent='Sign in to access your online class records.';button.querySelector('span')?.replaceChildren(document.createTextNode('Sign In'));email.placeholder='Your login email';password.placeholder='Enter your password';}msg.textContent='';}
-async function signIn(){const email=document.getElementById('loginEmail').value.trim(),password=document.getElementById('loginPassword').value;const button=document.getElementById('loginButton');const msg=document.getElementById('loginMessage');if(!email||!password){msg.textContent='Enter your email and password.';return}button.disabled=true;msg.textContent='Signing in...';try{const {error}=await supabaseClient.auth.signInWithPassword({email,password});if(error)throw dbError(error);const user=(await supabaseClient.auth.getUser()).data.user;const {data:parentAccount,error:parentError}=await supabaseClient.from('parent_accounts').select('user_id,parent_name,active,must_change_password').eq('user_id',user.id).maybeSingle();if(parentError)throw dbError(parentError);const isParent=!!parentAccount;if(loginMode==='parent'){if(!isParent){await supabaseClient.auth.signOut();throw new Error('This account is not registered as a parent account. Please use Teacher Login.')}if(parentAccount.active===false){await supabaseClient.auth.signOut();throw new Error('This parent account is inactive. Please contact the teacher.')}}else{if(isParent){await supabaseClient.auth.signOut();throw new Error('This is a Parent account. Please use Parent Login.')}}msg.textContent='';}catch(e){msg.textContent=e.message||'Sign in failed.'}finally{button.disabled=false}}
+async function signIn(){
+  const email=document.getElementById('loginEmail').value.trim(),pass=document.getElementById('loginPassword');
+  const button=document.getElementById('loginButton'),msg=document.getElementById('loginMessage');
+  if(button.disabled||!supabaseClient)return;
+  if(!email||!pass.value){msg.textContent='Enter your email and password.';return;}
+  button.disabled=true;msg.textContent='Signing in…';
+  try{
+    const {error}=await supabaseClient.auth.signInWithPassword({email,password:pass.value});
+    if(error)throw error;
+    pass.value=''; // The session listener routes by verified role, even if the other tab was selected.
+  }catch(e){msg.textContent=e.message||'Sign-in failed.';}finally{button.disabled=false;}
+}
 function showPasswordChangeScreen(message=''){document.getElementById('passwordChangeScreen')?.classList.remove('hidden');document.getElementById('parentPortal')?.classList.add('hidden');document.querySelector('.app')?.classList.add('hidden');const msg=document.getElementById('passwordChangeMessage');if(msg)msg.textContent=message;const a=document.getElementById('newPassword');const b=document.getElementById('confirmNewPassword');if(a)a.focus();}
 function hidePasswordChangeScreen(){document.getElementById('passwordChangeScreen')?.classList.add('hidden');}
 function validateParentPassword(value){return value.length>=8&&/[A-Z]/.test(value)&&/[a-z]/.test(value)&&/[0-9]/.test(value);}
 async function changeParentPassword(){if(passwordChangeInProgress)return;const newPassword=document.getElementById('newPassword')?.value||'',confirmPassword=document.getElementById('confirmNewPassword')?.value||'',button=document.getElementById('changePasswordButton'),msg=document.getElementById('passwordChangeMessage');if(!validateParentPassword(newPassword)){msg.textContent='Use at least 8 characters with uppercase, lowercase and a number.';return}if(newPassword!==confirmPassword){msg.textContent='The passwords do not match.';return}passwordChangeInProgress=true;if(button)button.disabled=true;msg.textContent='Updating password...';try{const {data,error}=await supabaseClient.auth.updateUser({password:newPassword,user_metadata:{must_change_password:false}});if(error)throw dbError(error);const uid=data.user?.id;if(!uid)throw new Error('Your session has expired. Please sign in again.');const {error:dbUpdateError}=await supabaseClient.rpc('complete_parent_first_login');if(dbUpdateError)throw dbError(dbUpdateError);msg.textContent='Password updated successfully.';document.getElementById('newPassword').value='';document.getElementById('confirmNewPassword').value='';await new Promise(resolve=>setTimeout(resolve,700));hidePasswordChangeScreen();await loadParentPortal();hideBoot();}catch(e){msg.textContent=e.message||'Unable to update your password.';}finally{passwordChangeInProgress=false;if(button)button.disabled=false;}}
-async function signOut(){if(teacherPreviewMode){closeTeacherParentPreview();return;}await supabaseClient.auth.signOut();authReady=false;currentUserRole='teacher';PARENT_CONTEXT={account:null,students:[],achievements:[],tournaments:[]};hidePasswordChangeScreen();hideParentPortal();showLogin('You have signed out.');}
+async function signOut(){if(teacherPreviewMode){closeTeacherParentPreview();return;}
+  try{
+    const {error}=await supabaseClient.auth.signOut({scope:'local'});
+    if(error)throw error;
+    authReady=false;currentUserRole='guest';
+    try{sessionStorage.removeItem('academy-checkout');}catch{}
+    location.replace(location.pathname);
+  }catch{appNotify('Sign-out could not be confirmed. Check your connection and try again.');}
+}
 async function enterSession(session){
+  activeUserId=session?.user?.id||null;
   showBoot();
 
   if(!session){
     authReady=false;
-    currentUserRole='teacher';
+    currentUserRole='guest';
+    paymentReturnMessage='';
+    parentPaymentProcessing=false;
+    document.getElementById('registrationReviewPage')?.remove();
+    document.getElementById('scQrTeacherOverlay')?.classList.add('hidden');
+    document.getElementById('registrationBody')?.replaceChildren();
+    document.body.classList.remove('modal-open');
     PARENT_CONTEXT={account:null,students:[],tournaments:[]};
     hideParentPortal();
+    document.querySelector('.app')?.classList.add('hidden');
+    document.getElementById('parentDetailModal')?.classList.add('hidden');
+    document.getElementById('registrationModal')?.classList.add('hidden');
     hidePasswordChangeScreen();
     hideBoot();
     showLogin();
@@ -1181,11 +1233,12 @@ async function enterSession(session){
     // Always determine the portal from the authenticated Supabase account.
     // This survives refresh and does not depend on the login-mode button.
     const account=await getCurrentParentAccount();
+    if(!authReady)return;
 
     if(account){
       if(account.active===false){
         await supabaseClient.auth.signOut();
-        currentUserRole='teacher';
+        currentUserRole='guest';
         PARENT_CONTEXT={account:null,students:[],tournaments:[]};
         hideParentPortal();
         hidePasswordChangeScreen();
@@ -1209,19 +1262,38 @@ async function enterSession(session){
       return;
     }
 
-    // No parent_accounts record means this is the Teacher Portal account.
+    const {data:isTeacher,error:roleError}=await supabaseClient.rpc('is_teacher');
+    if(roleError)throw roleError;
+    if(isTeacher!==true){
+      const {data:list}=await supabaseClient.from('student_registrations').select('status,rejection_reason').eq('parent_user_id',session.user.id).order('submitted_at',{ascending:false});
+      const pending=list?.filter(x=>x.status==='Pending Review').length||0;
+      const notice=pending?pending+' application(s) waiting for teacher approval. Please do not register again.':
+        list?.[0]?.status==='Rejected'?'Registration was not approved. '+(list[0].rejection_reason||'Please contact your teacher.'):'No approved account found. Please contact the teacher.';
+      await supabaseClient.auth.signOut();hideBoot();showLogin(notice);return;
+    }
     currentUserRole='teacher';
     hideParentPortal();
     hideLogin();
-    DATA=await loadRemoteData();
+    const remote=await loadRemoteData();
+    if(currentUserRole!=='teacher')return;
+    DATA=remote;
     setConnection('● Online',false);
     renderAll();
     hideBoot();
 
   }catch(e){
-    currentUserRole='teacher';
+    currentUserRole='guest';
+    paymentReturnMessage='';
+    parentPaymentProcessing=false;
+    document.getElementById('registrationReviewPage')?.remove();
+    document.getElementById('scQrTeacherOverlay')?.classList.add('hidden');
+    document.getElementById('registrationBody')?.replaceChildren();
+    document.body.classList.remove('modal-open');
     PARENT_CONTEXT={account:null,students:[],tournaments:[]};
     hideParentPortal();
+    document.querySelector('.app')?.classList.add('hidden');
+    document.getElementById('parentDetailModal')?.classList.add('hidden');
+    document.getElementById('registrationModal')?.classList.add('hidden');
     hidePasswordChangeScreen();
     try{await supabaseClient.auth.signOut();}catch(_){}
     hideBoot();
@@ -1230,9 +1302,13 @@ async function enterSession(session){
 }
 
 async function initSupabaseAuth(){
+  setLoginMode('parent');
+  for(const id of ['loginEmail','loginPassword'])document.getElementById(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();signIn();}});
   showBoot();
   supabaseClient.auth.onAuthStateChange((_event,session)=>{
-    if(!authInitialised)return;
+    if(!authInitialised||_event==='TOKEN_REFRESHED')return;
+    if(_event==='SIGNED_IN'&&authReady&&session?.user?.id===activeUserId)return;
+    if(_event==='SIGNED_IN'&&authReady&&activeUserId&&session?.user?.id!==activeUserId){location.reload();return;}
     setTimeout(()=>enterSession(session),0);
   });
 
@@ -1349,7 +1425,7 @@ function decorateSortableTables(){
 function page(name){const target=document.getElementById(name);if(!target)return;document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));target.classList.add('active');document.querySelectorAll('.nav').forEach(x=>x.classList.remove('active'));const navName=name==='studentProfile'?'students':name;const activeNav=document.querySelector('.nav[data-page="'+navName+'"]');if(activeNav)activeNav.classList.add('active');document.getElementById('title').textContent=name==='studentProfile'?'Student Profile':name==='orderDashboard'?'Order Dashboard':name==='reviewRequests'?'Review Requests':name[0].toUpperCase()+name.slice(1);if(name==='attendance')renderAttendance();if(name==='students')renderStudents();if(name==='payments')renderPayments();if(name==='orders')renderOrders();if(name==='reports')renderReports();if(name==='reviewRequests')renderReviewRequests();decorateSortableTables()}
 
 function navigateToSection(pageName,targetId){page(pageName);setTimeout(()=>{const target=document.getElementById(targetId);if(target)target.scrollIntoView({behavior:'smooth',block:'start'});},0)}
-function renderAll(){document.querySelector('.app')?.classList.remove('hidden');document.getElementById('today').textContent=formatDateClient(isoDate(latestSunday()));document.getElementById('rStudents').textContent=DATA.students.length;renderHome();const active=document.querySelector('.page.active')?.id||'overview';if(active==='attendance')renderAttendance();else if(active==='students')renderStudents();else if(active==='payments')renderPayments();else if(active==='orders')renderOrders();else if(active==='reports')renderReports();else if(active==='reviewRequests')renderReviewRequests();else if(active==='studentProfile'&&currentProfileId)renderProfile(currentProfileId);if(currentUserRole==='teacher')loadTeacherReviewRequests();decorateSortableTables()}
+function renderAll(){if(currentUserRole!=='teacher')return;window.academyReviewSummary?.();document.querySelector('.app')?.classList.remove('hidden');document.getElementById('today').textContent=formatDateClient(isoDate(latestSunday()));document.getElementById('rStudents').textContent=DATA.students.length;renderHome();const active=document.querySelector('.page.active')?.id||'overview';if(active==='attendance')renderAttendance();else if(active==='students')renderStudents();else if(active==='payments')renderPayments();else if(active==='orders')renderOrders();else if(active==='reports')renderReports();else if(active==='reviewRequests')renderReviewRequests();else if(active==='studentProfile'&&currentProfileId)renderProfile(currentProfileId);if(currentUserRole==='teacher')loadTeacherReviewRequests();decorateSortableTables()}
 
 function paymentStateFor(sid){return calculatePaymentState(DATA.payments,DATA.attendance,sid);}
 
@@ -2780,7 +2856,7 @@ function printReport(){window.print();}
 
 function showStudentForm(){
   showModal(`<div class="student-form-modal">
-    <div class="student-form-header"><div><div class="eyebrow">STUDENT MANAGEMENT</div><h2>Add New Student</h2><p>Register a student and assign the initial four class package.</p></div><button class="modal-close" onclick="closeModal()" aria-label="Close">×</button></div>
+    <div class="student-form-header"><div><div class="eyebrow">STUDENT MANAGEMENT</div><h2>Add New Student</h2><p>Create a student record. Only confirm payment if you received RM50.</p></div><button class="modal-close" onclick="closeModal()" aria-label="Close">×</button></div>
     <div class="form-section"><div class="form-section-heading"><span>01</span><div><h3>Student Information</h3><p>Core student details and Scrabble experience.</p></div></div>
       <div class="formgrid"><div><label>Student Name <em>*</em></label><input id="sName" required placeholder="Full name"></div><div><label>School</label><input id="sSchool" placeholder="School name"></div></div>
       <div class="formgrid"><div><label>Age</label><input id="sAge" type="number" min="1" max="18" placeholder="Age"></div><div><label>Scrabble Experience</label><select id="sExperience"><option value="">Choose experience</option><option>Never played before</option><option>Beginner.</option><option>Intermediate.</option></select></div></div>
@@ -2793,18 +2869,41 @@ function showStudentForm(){
       <div class="formgrid"><div><label>WhatsApp Number</label><input id="sWhatsApp" placeholder="Phone / WhatsApp"></div><div><label>Emergency Contact</label><input id="sEmergency" placeholder="Emergency phone number"></div></div>
     </div>
     <div class="form-section commitment-section"><div class="form-section-heading"><span>04</span><div><h3>Programme Confirmation</h3><p>Record the parent or guardian's programme commitment.</p></div></div><label class="commitment-check"><input id="sCommitment" type="checkbox"><span>Parent / guardian confirms the programme attendance, limited seating and photo use commitments.</span></label></div>
-    <div class="form-actions"><button class="secondary" onclick="closeModal()">Cancel</button><button class="primary" onclick="saveStudentForm()">Create Student</button></div>
+    <div class="form-section"><label class="commitment-check"><input type="checkbox" id="sPaid"><span>I received RM50 for the first four classes on the registration date.</span></label>
+    <p class="subtle">Leave unchecked if the parent still needs to pay.</p><p id="sWarning" role="status"></p></div>
+    <div class="form-actions"><button class="secondary" onclick="closeModal()">Cancel</button><button id="sCreate" class="primary" onclick="saveStudentForm()">Create Student</button></div>
   </div>`);
+  for(const key of ['sName','sEmail','sWhatsApp'])document.getElementById(key).oninput=()=>{
+    const m=window.academyMatches?.({student_name:document.getElementById('sName').value,parent_email:document.getElementById('sEmail').value,parent_whatsapp:document.getElementById('sWhatsApp').value})||[];
+    document.getElementById('sWarning').textContent=m.length?'Check existing students first — '+m.map(x=>x['Student ID']+' · '+x['Student Name']).join(', '):'';
+  };
 }
 
 async function saveStudentForm(){
   const record={studentName:document.getElementById('sName').value,school:document.getElementById('sSchool').value,age:document.getElementById('sAge').value,experience:document.getElementById('sExperience').value,parentGuardian:document.getElementById('sParent').value,whatsapp:document.getElementById('sWhatsApp').value,emergency:document.getElementById('sEmergency').value,normalClassTime:document.getElementById('sClass').value,email:document.getElementById('sEmail').value,registrationDate:document.getElementById('sDate').value,commitment:document.getElementById('sCommitment').checked};
   if(!String(record.studentName).trim())return appNotify('Student name is required.');
   if(!record.normalClassTime)return appNotify('Choose the normal class time.');
-  try{DATA=await run('saveStudent',record);closeModal();page('students');renderAll();appNotify('Student added successfully. Student ID: '+nextAddedStudentId(record));}catch(e){appNotify(e.message||e)}
+  const button=document.getElementById('sCreate');
+  if(button.disabled||!['sEmail','sAge','sDate'].every(k=>document.getElementById(k).reportValidity()))return;
+  if(document.getElementById('sWarning').textContent && !await appConfirm(document.getElementById('sWarning').textContent+'. Is this a different child?','Possible duplicate'))return;
+  record.paid=document.getElementById('sPaid').checked;
+  button.disabled=true;
+  try{
+    if(record.email.trim()){
+      const {data,error}=await supabaseClient.from('parent_accounts').select('user_id,email,parent_name').eq('active',true);
+      if(error)throw error;
+      const matches=data.filter(a=>a.email?.trim().toLowerCase()===record.email.trim().toLowerCase());
+      if(matches.length===1){
+        const a=matches[0];
+        if(!await appConfirm('Link '+record.studentName+' to '+a.parent_name+' ('+a.email+')? This gives that account access to this student. Cancel to check or change the email.','Confirm parent account'))return;
+        record.link=a.user_id;
+      }
+    }
+    const sid=await run('saveStudent',record);
+    closeModal();appNotify(sid+' saved. '+(record.paid?'RM50 recorded.':'First payment due.')+(record.link?' Parent linked.':' No parent account linked.'),'success');
+    try{await refreshOnline(true);page('students');}catch{appNotify('Student saved. Refresh before making any other changes.');}
+  }catch(e){appNotify(e.message||'Check the student list before trying again.');}finally{button.disabled=false;}
 }
-function nextAddedStudentId(record){const matches=DATA.students.filter(s=>String(s['Student Name']).trim()===String(record.studentName).trim());return matches.length?matches[matches.length-1]['Student ID']:''}
-
 function editStudent(id){
   const s=DATA.students.find(x=>String(x['Student ID'])===String(id));
   if(!s)return appNotify('Student not found.');
