@@ -1,12 +1,13 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+<meta charset="utf-8">
 <title>Scrabble Class Management</title>
 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f3f7fc">
 <!-- The single release number shown on both the login page and teacher navigation. -->
-<meta name="sc-release-version" content="14.4">
+<meta name="sc-release-version" content="15.0">
 <script src="academy-theme.js?v=20261113.2"></script>
 <link rel="stylesheet" href="style.css?v=20261110.2">
 <link rel="stylesheet" href="tournament.css?v=20261012.1">
@@ -27,6 +28,52 @@
 <link rel="stylesheet" href="academy-recovery-v14-2.css?v=20261126.14.2">
 <link rel="stylesheet" href="academy-version-v14-4.css?v=14.4">
 <link rel="stylesheet" href="academy-login.css?v=20261203.1">
+<style>
+
+/* Family registrations and shared class checkout */
+.family-tools:has(> [hidden]:only-child){display:none}
+.family-summary,.family-heading,.family-total{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.family-summary,.family-applications,#academyReturn{border-radius:16px;padding:16px 18px;background:var(--ph-blue-soft);color:var(--ph-heading);border:1px solid var(--ph-line);overflow-wrap:anywhere}
+.family-summary>div{flex:1 1 195px}
+.family-summary strong,.family-line strong{display:block;font-size:15px;color:var(--ph-heading)}
+.family-summary small,.family-line small{display:block;font-size:13px;line-height:1.45;color:var(--ph-ink);margin-top:4px}
+.family-tools>*+*:not([hidden]){margin-top:8px}
+.family-applications{background:var(--ph-card)}
+.family-applications summary{cursor:pointer;font-weight:700}
+.family-applications p{margin:10px 0 0;line-height:1.5}
+.family-lines{display:grid;gap:8px;margin:14px 0}
+#parentPortal label.family-line{display:grid!important;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 14px;margin:0;border:1px solid var(--ph-line-strong);border-radius:14px;background:var(--ph-card);cursor:pointer;overflow-wrap:anywhere;font-size:14px;text-transform:none;letter-spacing:normal;color:var(--ph-ink)}
+#parentPortal label.family-line:has(:checked){border-color:var(--ph-blue);background:var(--ph-blue-soft)}
+#parentPortal .family-line input[type=checkbox]{width:21px!important;height:21px!important;min-height:0!important;margin:0!important;padding:0!important;appearance:auto!important;accent-color:var(--ph-blue)}
+.family-total{background:var(--ph-teal-soft);color:var(--ph-heading);border-radius:14px;padding:14px;margin-bottom:18px;font-weight:650;font-variant-numeric:tabular-nums}
+#familyAmount{font-size:22px;letter-spacing:-.5px}
+.family-tools button,.family-heading button,#registrationBody button{min-height:44px}
+#parentDetailBody{overscroll-behavior:contain;overflow-y:auto;overflow-wrap:anywhere}
+#regChildren{display:grid;gap:12px}
+#regChildren [role=status]:not(:empty),#sWarning:not(:empty),#registrationMessage:not(:empty){color:#934600;background:#fff4d9;padding:12px 14px;border-radius:10px;font-weight:600;font-size:14px;line-height:1.5}
+html[data-theme=dark] :is(#regChildren [role=status],#sWarning,#registrationMessage):not(:empty){color:#ffdfbd;background:#4c3025}
+#regSearch{width:100%;margin-bottom:16px;min-height:45px}
+#regReveal{justify-self:start;margin:8px 0}
+#registrationBody,#registrationReviewList,.sc-qr-info strong,.sc-qr-top,.sc-qr-tile strong{overflow-wrap:anywhere;min-width:0}
+#registrationBody [hidden],.family-checkout [hidden]{display:none!important}
+#registrationBody .formgrid>*{min-width:0}
+#registrationModal .registration-card{overscroll-behavior:contain;max-height:92dvh;overflow-y:auto}
+#registrationBody input,#registrationBody select{scroll-margin-top:90px}
+#parentPortal :is(.family-line,.family-heading,.family-summary) :focus-visible{outline:3px solid var(--ph-blue);outline-offset:3px}
+@media(max-width:600px){
+#registrationBody .formgrid{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:10px!important}
+#registrationBody :is(input,select),#regSearch{font-size:16px!important}
+#parentPortal .family-summary button,#registrationBody .form-actions button{width:100%!important;max-width:none}
+#parentPortal .family-checkout{padding:12px}
+#parentPortal label.family-line{padding:10px;gap:8px}
+#parentPortal .sc-qr-top,#registrationBody .form-actions{flex-wrap:wrap}
+#registrationBody button,#parentPortal .sc-pay-continue{white-space:normal;height:auto;min-height:46px}
+#parentPortal .parent-child-tab span{white-space:normal;overflow-wrap:anywhere}
+#parentPortal .parent-child-tabs{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr))!important;gap:8px}
+#parentPortal .parent-child-tab{width:100%!important;min-width:0!important;min-height:62px}
+}
+
+</style>
 </head>
 <body>
 <div id="bootScreen" class="boot-screen">
@@ -63,8 +110,8 @@
       <p class="subtle" id="loginSubtitle" hidden></p>
     </div>
     <div class="login-mode-buttons" aria-label="Choose login type">
-      <button type="button" class="login-mode active" id="teacherLoginMode" onclick="setLoginMode('teacher')">Teacher Login</button>
-      <button type="button" class="login-mode" id="parentLoginMode" onclick="setLoginMode('parent')">Parent Login</button>
+      <button type="button" class="login-mode" id="teacherLoginMode" onclick="setLoginMode('teacher')">Teacher Login</button>
+      <button type="button" class="login-mode active" id="parentLoginMode" onclick="setLoginMode('parent')">Parent Login</button>
     </div>
     <div class="form">
       <label for="loginEmail">Email</label><input id="loginEmail" type="email" autocomplete="username" placeholder="Your login email">
@@ -162,7 +209,7 @@
     <div id="parentChildren" class="parent-child-selector"></div>
     <div id="parentDashboard" class="parent-dashboard"></div>
   </div>
-  <div id="parentDetailModal" class="parent-detail-modal hidden" role="dialog" aria-modal="true">
+  <div id="parentDetailModal" class="parent-detail-modal hidden" role="dialog" aria-modal="true" aria-labelledby="parentDetailTitle">
     <div class="parent-detail-backdrop" onclick="closeParentPanel()"></div>
     <div class="parent-detail-panel">
       <div class="parent-detail-header"><div><div id="parentDetailEyebrow" class="eyebrow">DETAILS</div><h2 id="parentDetailTitle">Details</h2></div><button class="parent-close-button" aria-label="Close" onclick="closeParentPanel()">×</button></div>
@@ -403,21 +450,20 @@
 <div class="modal" id="modal"><div class="modalbox"><div id="modalContent"></div></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
-<script src="data/data.js"></script>
 <script src="utils.js?v=20261003.3"></script>
 <script src="data-mappers.js?v=20261003.1"></script>
-<script src="javascript.js?v=20261125.14"></script>
-<script src="registration.js?v=20261203.1"></script>
+<script src="javascript.js?v=20270101.15"></script>
+<script src="registration.js?v=20270101.15"></script>
 <script src="parent-login-email.js?v=20261003.2"></script>
 <script src="tournament.js?v=20261005.8"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="certificate.js?v=20261005.8"></script>
-<script src="academy-parent-hub-v10.js?v=20261203.2"></script>
+<script src="academy-parent-hub-v10.js?v=20270101.15"></script>
 <script src="academy-password-eye-v14.js?v=20261125.14.1"></script>
-<script src="academy-qr-payments-v14.js?v=20261206.1"></script>
+<script src="academy-qr-payments-v14.js?v=20270101.15"></script>
 <script src="academy-recovery-v14-2.js?v=20261126.14.2"></script>
 <script>
-// A single version setting in the <head> supplies every visible release label.
+// One version setting supplies every visible release label.
 // For future releases, update only meta[name="sc-release-version"].
 (function(){
   const release = document.querySelector('meta[name="sc-release-version"]')?.content.trim();
